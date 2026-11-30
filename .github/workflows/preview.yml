@@ -12,7 +12,7 @@ name: Preview releases
 # sibling package that resolves through a workspace tests the repository it lives in, not the
 # experience of the person who typed `npm install`. This ecosystem has nine publishable
 # repositories that depend on each other, so that gap is where its expensive defects live —
-# measured 2026-08-31, `@getloopscale/loopzero-http` reached 2.0.0 in one repository while three packages in
+# measured 2026-08-31, `loopzero-http` reached 2.0.0 in one repository while three packages in
 # another declared a range excluding it, and nothing found out until a release gate ran.
 #
 # Two mechanisms answer two different questions:
@@ -300,7 +300,7 @@ jobs:
         # its siblings as URLs — and from the consumer's side those are SUBdependencies, which
         # pnpm 11 refuses out of the box (`blockExoticSubdeps: true`):
         #
-        #   [ERR_PNPM_EXOTIC_SUBDEP] Exotic dependency "@getloopscale/loopzero-presenter" (resolved via url)
+        #   [ERR_PNPM_EXOTIC_SUBDEP] Exotic dependency "loopzero-presenter" (resolved via url)
         #   is not allowed in subdependencies when blockExoticSubdeps is enabled
         #
         # Nothing in the consumer's manifest is exotic; the exotic package arrives one level down,

@@ -20,16 +20,16 @@ describe("findPublishablePackages", () => {
   it("test_skips_the_private_workspace_root_and_keeps_the_published_package", () => {
     const { root, write } = scratchRepo();
     write(".", { name: "some-monorepo", private: true });
-    write("packages/sdk", { name: "@getloopscale/loopzero-sdk", version: "4.57.0" });
+    write("packages/sdk", { name: "loopzero-sdk", version: "4.57.0" });
     const found = findPublishablePackages(root);
-    expect(found.map((f) => f.manifest.name)).toEqual(["@getloopscale/loopzero-sdk"]);
+    expect(found.map((f) => f.manifest.name)).toEqual(["loopzero-sdk"]);
   });
 
   it("test_keeps_a_single_package_repository_that_publishes_from_its_root", () => {
-    // `@getloopscale/loopzero-skills` is one package at the repository root, not a workspace.
+    // `loopzero-skills` is one package at the repository root, not a workspace.
     const { root, write } = scratchRepo();
-    write(".", { name: "@getloopscale/loopzero-skills", version: "0.4.2" });
-    expect(findPublishablePackages(root).map((f) => f.manifest.name)).toEqual(["@getloopscale/loopzero-skills"]);
+    write(".", { name: "loopzero-skills", version: "0.4.2" });
+    expect(findPublishablePackages(root).map((f) => f.manifest.name)).toEqual(["loopzero-skills"]);
   });
 });
 
@@ -37,14 +37,14 @@ describe("siblingReferences", () => {
   it("test_reports_the_field_each_reference_came_from", () => {
     const refs = siblingReferences(
       {
-        dependencies: { "@getloopscale/loopzero-agents": "^11.1.0", react: "^19.0.0" },
-        peerDependencies: { "@getloopscale/loopzero-sdk": ">=4.0.1 <5", vite: ">=6 <9" },
+        dependencies: { "loopzero-agents": "^11.1.0", react: "^19.0.0" },
+        peerDependencies: { "loopzero-sdk": ">=4.0.1 <5", vite: ">=6 <9" },
       },
       isSibling,
     );
     expect(refs).toEqual([
-      { field: "peerDependencies", dep: "@getloopscale/loopzero-sdk", range: ">=4.0.1 <5" },
-      { field: "dependencies", dep: "@getloopscale/loopzero-agents", range: "^11.1.0" },
+      { field: "peerDependencies", dep: "loopzero-sdk", range: ">=4.0.1 <5" },
+      { field: "dependencies", dep: "loopzero-agents", range: "^11.1.0" },
     ]);
   });
 
@@ -56,21 +56,21 @@ describe("siblingReferences", () => {
 describe("resolveInstalledVersion", () => {
   it("test_reads_the_version_from_the_nearest_node_modules", () => {
     const { root, write } = scratchRepo();
-    const pkgDir = write("packages/studio", { name: "@getloopscale/loopzero-studio" });
-    write("packages/studio/node_modules/@getloopscale/loopzero-agents", { name: "@getloopscale/loopzero-agents", version: "11.1.0" });
-    expect(resolveInstalledVersion(pkgDir, "@getloopscale/loopzero-agents")).toBe("11.1.0");
+    const pkgDir = write("packages/studio", { name: "loopzero-studio" });
+    write("packages/studio/node_modules/loopzero-agents", { name: "loopzero-agents", version: "11.1.0" });
+    expect(resolveInstalledVersion(pkgDir, "loopzero-agents")).toBe("11.1.0");
   });
 
   it("test_walks_up_to_a_hoisted_copy_the_way_node_resolution_does", () => {
     const { root, write } = scratchRepo();
-    const pkgDir = write("packages/studio", { name: "@getloopscale/loopzero-studio" });
-    write("node_modules/@getloopscale/loopzero-agents", { name: "@getloopscale/loopzero-agents", version: "7.6.0" });
-    expect(resolveInstalledVersion(pkgDir, "@getloopscale/loopzero-agents")).toBe("7.6.0");
+    const pkgDir = write("packages/studio", { name: "loopzero-studio" });
+    write("node_modules/loopzero-agents", { name: "loopzero-agents", version: "7.6.0" });
+    expect(resolveInstalledVersion(pkgDir, "loopzero-agents")).toBe("7.6.0");
   });
 
   it("test_returns_null_when_nothing_is_installed_rather_than_guessing", () => {
     const { root, write } = scratchRepo();
-    const pkgDir = write("packages/studio", { name: "@getloopscale/loopzero-studio" });
-    expect(resolveInstalledVersion(pkgDir, "@getloopscale/loopzero-sdk")).toBeNull();
+    const pkgDir = write("packages/studio", { name: "loopzero-studio" });
+    expect(resolveInstalledVersion(pkgDir, "loopzero-sdk")).toBeNull();
   });
 });

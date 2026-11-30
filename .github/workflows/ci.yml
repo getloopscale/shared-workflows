@@ -470,7 +470,7 @@ jobs:
       - name: The pinned dep-check version must exist on the registry
         # The condition. A commit that bumps `dep-check-version` lands on `main` BEFORE the tag
         # that publishes it, so moving `v1` there would send every consumer to
-        # `npx @getloopscale/loopzero-dep-check@<unpublished>` — a failure at the point of use, worse than
+        # `npx loopzero-dep-check@<unpublished>` — a failure at the point of use, worse than
         # lagging. When that is the case this job holds, and release.yml's `advance-v1` moves the
         # ref once the publish succeeds.
         id: check
@@ -481,7 +481,7 @@ jobs:
             echo "::error::could not read dep-check-version default from .github/workflows/dep-check.yml"
             exit 1
           fi
-          if npm view "@getloopscale/loopzero-dep-check@$pinned" version >/dev/null 2>&1; then
+          if npm view "loopzero-dep-check@$pinned" version >/dev/null 2>&1; then
             echo "move=true" >> "$GITHUB_OUTPUT"
             echo "registry serves $pinned — v1 can follow main"
           else

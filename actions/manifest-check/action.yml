@@ -15,8 +15,8 @@ description: >-
 #
 # The first is not cosmetic and was reproduced rather than argued:
 #
-#     $ npm i @getloopscale/loopzero-di @mastra/core
-#     FAIL @getloopscale/loopzero-di/package.json -> ERR_PACKAGE_PATH_NOT_EXPORTED
+#     $ npm i loopzero-di @mastra/core
+#     FAIL loopzero-di/package.json -> ERR_PACKAGE_PATH_NOT_EXPORTED
 #     OK   @mastra/core/package.json -> 1.63.2
 #
 # Bundlers, test-runner resolvers and version telemetry read that subpath. `@mastra/core`
@@ -29,13 +29,13 @@ description: >-
 #
 # ## sideEffects must be DECLARED, not `false`
 #
-# The check refuses silence, not a particular answer. Measured here: `@getloopscale/loopzero-di-agent`
+# The check refuses silence, not a particular answer. Measured here: `loopzero-di-agent`
 # carries a module-scope `import "reflect-metadata"` in sixteen files, so `false` there
 # authorises a bundler to delete the polyfill and decorators lose their metadata in a
 # consumer's production build — green everywhere, broken at runtime. It declares `true`.
-# `@getloopscale/loopzero-studio` ships CSS and declares `["**/*.css"]`. The other sixteen are `false`.
+# `loopzero-studio` ships CSS and declares `["**/*.css"]`. The other sixteen are `false`.
 #
-# A first pass of this audit reported `@getloopscale/loopzero-di` as unsafe too. It was not: its
+# A first pass of this audit reported `loopzero-di` as unsafe too. It was not: its
 # `Reflect.defineMetadata` calls sit inside the function a decorator returns, not at module
 # scope. The grep that found them matched any indentation. Read what a match IS before
 # acting on it.

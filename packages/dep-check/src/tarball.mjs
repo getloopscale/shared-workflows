@@ -3,8 +3,8 @@
  *
  * This is the only check that exercises the artefact rather than the manifest, and
  * it exists because of a specific failure the other three cannot see: the studio
- * defect did not produce an install error. `npm i @getloopscale/loopzero @getloopscale/loopzero-studio` succeeded,
- * installed `@getloopscale/loopzero-agents` twice, and hoisted the four-majors-old copy to the root
+ * defect did not produce an install error. `npm i loopzero loopzero-studio` succeeded,
+ * installed `loopzero-agents` twice, and hoisted the four-majors-old copy to the root
  * of node_modules where application code resolved it first. Nothing failed; the
  * versions simply disagreed.
  *
@@ -17,14 +17,14 @@
  * ## Pack with the workspace's manager, install with npm
  *
  * These are different tools for different reasons, and using one for both was a real defect: this
- * packed with `npm pack`, which copies `"@getloopscale/loopzero-sdk": "workspace:^"` into the tarball VERBATIM.
+ * packed with `npm pack`, which copies `"loopzero-sdk": "workspace:^"` into the tarball VERBATIM.
  * Only pnpm rewrites the workspace protocol at pack time. So every package that depends on a sibling
  * through `workspace:` produced an artefact that could not install anywhere —
  * `EUNSUPPORTEDPROTOCOL` — and the check failed on the packer rather than on the package. Measured
  * on loopzero-sdk/packages/acp:
  *
- *     npm  pack -> "@getloopscale/loopzero-sdk": "workspace:^"   (unusable)
- *     pnpm pack -> "@getloopscale/loopzero-sdk": "^4.58.0"       (what the registry actually receives)
+ *     npm  pack -> "loopzero-sdk": "workspace:^"   (unusable)
+ *     pnpm pack -> "loopzero-sdk": "^4.58.0"       (what the registry actually receives)
  *
  * The INSTALL stays npm on purpose, which is the original reason and still holds: pnpm has defaulted
  * `strict-peer-dependencies` to false since v8, so a broken peer contract is only a warning there and

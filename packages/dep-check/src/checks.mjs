@@ -16,16 +16,25 @@ import semver from "semver";
 /** Ranges no registry can resolve. `workspace:` is pnpm's, resolved at pack time. */
 const LOCAL_PROTOCOL = /^(workspace|link|file|portal):/;
 
+/** The first-party packages whose names do not start with `loopzero-`. */
+export const FIRST_PARTY_NAMES = new Set(["loopzero", "create-loopzero", "loopclaw"]);
+
 /**
  * Is this an ecosystem sibling — a package this organisation publishes and whose
  * versions it controls?
  *
- * Matched on the exact package prefix rather than the scope: `@getloopscale` also carries the
- * platform's packages (`@getloopscale/ui`), `loopzero-studio` is a repository name and
- * `@loopcode/*` is a different product, and none of those belongs here.
+ * The packages are published without an npm scope, so the name is the only signal: the
+ * framework (`loopzero`), its scaffolder (`create-loopzero`), the assistant (`loopclaw`) and
+ * every `loopzero-<part>`. A scoped name never matches, whatever follows the slash:
+ * `@getloopscale/ui` is the platform's own package and `@loopcode/*` is a different product.
+ *
+ * Known limit: an unscoped prefix is not a namespace. A third party can publish a
+ * `loopzero-<anything>` and this predicate will claim it. The scope used to rule that out;
+ * nothing in a name can.
  */
 export function isSibling(name) {
-  return name === "@getloopscale/loopzero" || name.startsWith("@getloopscale/loopzero-");
+  if (typeof name !== "string") return false;
+  return FIRST_PARTY_NAMES.has(name) || name.startsWith("loopzero-");
 }
 
 /** How many majors separate a version from a range's upper bound. 0.x minors count. */
@@ -93,7 +102,7 @@ export function installedDrift({ range, installed }) {
  * Check B — the lowest PUBLISHED version a range admits, so the suite can be run
  * against the bottom of its own claim rather than only the top.
  *
- * Published, not hypothetical: `>=4.0.0` admits 4.0.0, which `@getloopscale/loopzero-sdk` never
+ * Published, not hypothetical: `>=4.0.0` admits 4.0.0, which `loopzero-sdk` never
  * released. Installing a version that does not exist fails on resolution while
  * looking like it failed on the version — the exact confusion `version-floor.test.ts`
  * documents having walked into four times.
@@ -111,11 +120,11 @@ export function rangeFloor(range, publishedVersions) {
  * A sibling that lives in THIS workspace is not one of them. Pinning it replaces the workspace
  * link with a published version, and that combination exists nowhere: in development the link is
  * used, and once published `workspace:^` is rewritten to the CURRENT local version, never an old
- * one. Measured on getloopscale/loopzero#526 — `@getloopscale/loopzero-http` lives at `packages/http` there, the
+ * one. Measured on getloopscale/loopzero#526 — `loopzero-http` lives at `packages/http` there, the
  * override installed `0.4.0` over it, and `packages/loopzero` failed to build against a version it
  * has never been paired with:
  *
- *     error TS2724: '"@getloopscale/loopzero-http"' has no exported member named 'createDecoratorHandler'
+ *     error TS2724: '"loopzero-http"' has no exported member named 'createDecoratorHandler'
  *
  * The declared range is still a claim worth checking — it is a promise to consumers outside this
  * repository. The check that tests it is D, which installs the packed tarball the way a consumer
@@ -234,7 +243,7 @@ export function groupUntestedFloors(untested) {
  * rewrites `workspace:^` to the NEW local version — correctly — and then the install asks npm for
  * a version whose whole purpose is to be published by that same pull request. `ETARGET`.
  *
- * Measured on getloopscale/loopzero#524: `@getloopscale/loopzero@0.57.0` asking for `@getloopscale/loopzero-agents@^12.1.0` while
+ * Measured on getloopscale/loopzero#524: `loopzero@0.57.0` asking for `loopzero-agents@^12.1.0` while
  * the registry had `12.0.0`. Nothing about a manifest fixes it, and every monorepo that publishes
  * two interdependent packages together meets it on its first version pull request. The earlier one
  * there predates this gate, which is why nobody had met it before.
@@ -258,14 +267,14 @@ export function groupUntestedFloors(untested) {
  * the last spec for a name, so the packed tarball lost to the registry copy and the substitution
  * was defeated by the argument next to it.
  *
- * Measured on getloopscale/loopzero#604, cutting `@getloopscale/loopzero-http@2.0.0` and `@getloopscale/loopzero@0.64.0` together:
+ * Measured on getloopscale/loopzero#604, cutting `loopzero-http@2.0.0` and `loopzero@0.64.0` together:
  *
- *   npm install <tauri.tgz> <@getloopscale/loopzero-http-2.0.0.tgz> <loopzero-0.64.0.tgz> loopzero@latest
+ *   npm install <tauri.tgz> <loopzero-http-2.0.0.tgz> <loopzero-0.64.0.tgz> loopzero@latest
  *
- * `@getloopscale/loopzero@latest` was 0.63.1 — the version that pull request existed to replace — which depends on
- * `@getloopscale/loopzero-http@^1.2.0`. The tree then held `@getloopscale/loopzero-http` twice, 2.0.0 packed at the root and
+ * `loopzero@latest` was 0.63.1 — the version that pull request existed to replace — which depends on
+ * `loopzero-http@^1.2.0`. The tree then held `loopzero-http` twice, 2.0.0 packed at the root and
  * 1.2.0 under the registry's loopzero, and check D reported a duplicate. It was right about the tree
- * it was handed and wrong about the artefact: once `@getloopscale/loopzero@0.64.0` is published, `@getloopscale/loopzero@latest`
+ * it was handed and wrong about the artefact: once `loopzero@0.64.0` is published, `loopzero@latest`
  * requires `^2.0.0` and there is one copy. The finding could not outlive the publish that resolved
  * it, so the check was unsatisfiable BEFORE publishing — for every release that bumps a package and
  * a sibling depending on it, which is the case `unpublishedSiblings` was written for.
@@ -372,8 +381,8 @@ export function unpublishedSiblings({ references, workspace, published, manifest
   const out = [];
   const seen = new Set();
   // Transitively, because a substituted tarball brings its own unpublished asks with it.
-  // `@getloopscale/loopzero-tauri` depends on `@getloopscale/loopzero@0.57.0`, which is substituted — and that tarball then
-  // requests `@getloopscale/loopzero-agents@^12.1.0`, still absent from the registry. Substituting only the
+  // `loopzero-tauri` depends on `loopzero@0.57.0`, which is substituted — and that tarball then
+  // requests `loopzero-agents@^12.1.0`, still absent from the registry. Substituting only the
   // direct reference moves the ETARGET one level down instead of resolving it.
   const queue = references.map((r) => r.dep);
   while (queue.length) {
@@ -415,8 +424,8 @@ export function unpublishedSiblings({ references, workspace, published, manifest
  * one of them. Taking the lowest individual floor pins a version that some consumer's
  * own range excludes, and then runs that consumer's suite there: a combination no
  * installer would ever resolve, failing for a reason the packages are not responsible
- * for. Measured on `getloopscale/loopzero-di`, where `@getloopscale/loopzero-di-agent` declares
- * `>=0.1.1 <0.3` and `@getloopscale/loopzero-orm` declares `^0.2.0` — the lowest-wins rule pinned
+ * for. Measured on `getloopscale/loopzero-di`, where `loopzero-di-agent` declares
+ * `>=0.1.1 <0.3` and `loopzero-orm` declares `^0.2.0` — the lowest-wins rule pinned
  * 0.1.1, outside the ORM's range, and reported the ORM as broken.
  *
  * Returns null when the ranges share no published version. That is a real defect —
@@ -437,7 +446,7 @@ export function sharedFloor(ranges, publishedVersions) {
  * `sharedFloor` pins one version every range admits, which is the only value a single global
  * override can honestly take. The consequence is that when two packages declare different ranges
  * for the same sibling, only the HIGHER floor is ever installed — the lower one stops being tested
- * while still being promised. On `getloopscale/loopzero-di`, `@getloopscale/loopzero-di-agent` declares
+ * while still being promised. On `getloopscale/loopzero-di`, `loopzero-di-agent` declares
  * `>=0.1.1 <0.3` and nothing verifies 0.1.1 any more; on `getloopscale/loopzero-sdk`, four packages
  * declare `>=4.0.0` and only 4.19.3 runs.
  *
@@ -476,7 +485,7 @@ export function consumersLeftBehind({ consumers, nextVersion, direction }) {
     // them is the publisher's problem. A consumer whose range sits BELOW the release
     // is stranded by it. A consumer already requiring something ABOVE it is not — the
     // checkout asking the question is simply behind the registry, which is how
-    // `@getloopscale/loopzero@0.56.0` showed up requiring agents ^12.0.0 during a sweep run against a
+    // `loopzero@0.56.0` showed up requiring agents ^12.0.0 during a sweep run against a
     // checkout still holding 11.1.0. Reporting both identically puts a finding in a
     // release with nothing the releaser can act on.
     const floor = semver.minVersion(range);
@@ -491,7 +500,7 @@ export function consumersLeftBehind({ consumers, nextVersion, direction }) {
  * Check D — two copies of one runtime in an installed tree.
  *
  * Asked separately from "did the install fail?" because the studio defect did not
- * fail: npm resolved it happily, installed `@getloopscale/loopzero-agents` twice and hoisted the
+ * fail: npm resolved it happily, installed `loopzero-agents` twice and hoisted the
  * four-majors-old copy to the root, where application code reached it first. A gate
  * that only watches the exit code is green on exactly the worse outcome.
  *

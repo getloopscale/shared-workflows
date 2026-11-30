@@ -5,7 +5,7 @@
  * Audited across 50 publishable packages on 2026-09-01. Every rule below is a
  * defect that was found, not a style someone preferred:
  *
- *   38/50  did not export "./package.json"  — REPRODUCED: `require('@getloopscale/loopzero-di/package.json')`
+ *   38/50  did not export "./package.json"  — REPRODUCED: `require('loopzero-di/package.json')`
  *          throws ERR_PACKAGE_PATH_NOT_EXPORTED while @mastra/core resolves. Bundlers,
  *          test-runner resolvers and version telemetry read that path.
  *   22/50  declared no `sideEffects` at all, so every consumer's bundler must assume
@@ -18,7 +18,7 @@
  *
  * `sideEffects` must be PRESENT, and may be any value. The check refuses silence, not a
  * particular answer — because the right answer is not always `false`. Measured here:
- * `@getloopscale/loopzero-di` calls `Reflect.defineMetadata` at module scope and `@getloopscale/loopzero-di-agent`
+ * `loopzero-di` calls `Reflect.defineMetadata` at module scope and `loopzero-di-agent`
  * carries a bare `import "reflect-metadata"`. `sideEffects: false` there authorises a
  * bundler to delete the code that makes decorators work, and the symptom is decorators
  * silently without metadata in a consumer's production build.

@@ -1,6 +1,6 @@
 # Changelog
 
-Changes to the reusable workflows, composite actions and the `@getloopscale/loopzero-dep-check`
+Changes to the reusable workflows, composite actions and the `loopzero-dep-check`
 package this repository publishes.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Workflows and actions are referenced as `getloopscale/shared-workflows`, and the two packages are `@getloopscale/loopzero-dep-check` and `@getloopscale/loopzero-release-channel`. Callers must update every `uses:` line.
+- Workflows and actions are referenced as `getloopscale/shared-workflows`, and the two packages are published without an npm scope, as `loopzero-dep-check` and `loopzero-release-channel`, starting again at `0.1.0`. Callers must update every `uses:` line, and the `dep-check-version` default is now `0.1.0`.
+- `loopzero-dep-check` treats a package as first-party by its name alone: `loopzero`, `create-loopzero`, `loopclaw`, or any `loopzero-<part>`. A scoped name such as `@getloopscale/loopzero-sdk` is no longer a sibling. `audit` and `consumers` discover packages with a registry search for `loopzero`, read every result page, and fail with an error when the search returns no `loopzero-<part>` package instead of reporting that nothing depends on the package.
 
 ### Added
 
@@ -70,7 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrates, and the dist-tag sits on the OLD major for the duration — so `^4.52.1 || ^5.0.0` with
   `latest = 4.63.5` installed 4.x beside a tarball whose own tree resolved 5.3.3, and check D
   reported two copies of an artefact that has one. Measured on `getloopscale/loopzero#683`, where it
-  blocked a release; the condition appeared when `@getloopscale/loopzero-sdk@4.63.5` was published 33 minutes
+  blocked a release; the condition appeared when `loopzero-sdk@4.63.5` was published 33 minutes
   before the run, so the verdict depended on WHEN the gate ran rather than on what the repository
   declares.
 
@@ -81,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Version data is gathered for every sibling REFERENCED, not only for the ones this repository
   publishes.** `published` and `latest` were built from the workspace members alone, so
-  `@getloopscale/loopzero-sdk` — an ecosystem sibling published from another repository — had no entry, and the
+  `loopzero-sdk` — an ecosystem sibling published from another repository — had no entry, and the
   fallback ran for the one dependency whose dist-tag was wrong. This half is why the unit tests for
   the fix above passed while the real gate went on failing: they were handed the data the production
   path never gathered.
@@ -314,7 +315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which pnpm 11 refuses out of the box:
 
   ```
-  [ERR_PNPM_EXOTIC_SUBDEP] Exotic dependency "@getloopscale/loopzero-presenter" (resolved via url)
+  [ERR_PNPM_EXOTIC_SUBDEP] Exotic dependency "loopzero-presenter" (resolved via url)
   is not allowed in subdependencies when blockExoticSubdeps is enabled
   ```
 
@@ -365,12 +366,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rather than a style someone preferred: 38 did not export `./package.json`, 30 had no `keywords`,
   18 declared no `sideEffects` at all, 12 had no `bugs` and 12 no `homepage`.
 
-  The first was reproduced, not argued — `require('@getloopscale/loopzero-di/package.json')` threw
+  The first was reproduced, not argued — `require('loopzero-di/package.json')` threw
   `ERR_PACKAGE_PATH_NOT_EXPORTED` while `@mastra/core` resolved. Bundlers, test-runner resolvers and
   version telemetry read that subpath.
 
   `sideEffects` must be DECLARED and may be any value: the check refuses silence, not a particular
-  answer, because the right answer is not always `false`. `@getloopscale/loopzero-di-agent` carries a module-scope
+  answer, because the right answer is not always `false`. `loopzero-di-agent` carries a module-scope
   `import "reflect-metadata"` in sixteen files, so `false` there would authorise a bundler to delete
   the polyfill and leave decorators without metadata in a consumer's production build.
 
@@ -421,7 +422,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`dep-check`:** check D asks for the version a prerelease peer range NAMES, instead of `@latest`.
   After `changeset version` in prerelease mode every internal peer range points at the prerelease
-  being cut — `@getloopscale/loopzero-sdk-tools@0.27.4-next.0` asks for `@getloopscale/loopzero-sdk@">=4.63.4-next.0"` — while
+  being cut — `loopzero-sdk-tools@0.27.4-next.0` asks for `loopzero-sdk@">=4.63.4-next.0"` — while
   `latest` is still the previous stable. npm then answers ERESOLVE and the gate reported a package
   nobody can install, when the package was installable and had been paired with the wrong sibling.
   No range string can admit future prereleases (semver by design), so the rewrite is not avoidable
@@ -430,7 +431,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`@getloopscale/loopzero-dep-check` check D no longer contradicts itself on a release that bumps a package and
+- **`loopzero-dep-check` check D no longer contradicts itself on a release that bumps a package and
   one of its dependents together.** The check installs a package's sibling peers from the registry
   at `@latest` alongside the packed tarball, and it built that list independently of
   `unpublishedSiblings` — so when a peer was one this cut was about to publish, `<peer>@latest` and
@@ -438,9 +439,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name, the registry copy won, and the substitution written to make such a release pass was defeated
   by the argument next to it.
 
-  Measured on `getloopscale/loopzero#604`, cutting `@getloopscale/loopzero-http@2.0.0` and `@getloopscale/loopzero@0.64.0` together:
-  `@getloopscale/loopzero@latest` was still 0.63.1, which depends on `@getloopscale/loopzero-http@^1.2.0`, so the tree carried
-  `@getloopscale/loopzero-http` twice and the gate reported a duplicate that could not outlive the publish
+  Measured on `getloopscale/loopzero#604`, cutting `loopzero-http@2.0.0` and `loopzero@0.64.0` together:
+  `loopzero@latest` was still 0.63.1, which depends on `loopzero-http@^1.2.0`, so the tree carried
+  `loopzero-http` twice and the gate reported a duplicate that could not outlive the publish
   resolving it. The check was unsatisfiable BEFORE publishing, for exactly the release shape
   `unpublishedSiblings` exists to support.
 
@@ -475,7 +476,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`@getloopscale/loopzero-release-channel` + `actions/release-channel`** — a guard that refuses a release whose
+- **`loopzero-release-channel` + `actions/release-channel`** — a guard that refuses a release whose
   declared channel and actual changesets prerelease state disagree. `changeset pre exit`, a bad
   merge, or a conflict resolved the wrong way removes `.changeset/pre.json`; nothing errors; the
   next release publishes a stable version, moves the `latest` dist-tag for every consumer, and
@@ -487,7 +488,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`actions/snapshot`** — publishes the current tree under a dist-tag that is never `latest`, so a
   change is installable from the registry before it is merged, including from another repository.
   A monorepo snapshots so a reviewer can install a pull request; an ecosystem of separate
-  repositories needs it for the sharper case — `@getloopscale/loopzero-http` reaching 2.0.0 in one repository
+  repositories needs it for the sharper case — `loopzero-http` reaching 2.0.0 in one repository
   while another declares a range that excludes it, which on 2026-08-31 left three published
   packages uninstallable by any npm user until a release gate found it.
 
@@ -555,8 +556,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A sibling that lives in the workspace under test is no longer written into the **global** floor
   override. The override is one value for the whole tree, so forcing a published version over a
   workspace link failed the packages that consume it through `workspace:` and never see an old one.
-  Measured on `getloopscale/loopzero`: `@getloopscale/loopzero-http` was pinned at `0.4.0` — the floor of the
-  `>=0.1.0-alpha.0` that `@getloopscale/loopzero-agents` declares — and `packages/loopzero`, which declares
+  Measured on `getloopscale/loopzero`: `loopzero-http` was pinned at `0.4.0` — the floor of the
+  `>=0.1.0-alpha.0` that `loopzero-agents` declares — and `packages/loopzero`, which declares
   `workspace:^` and claims nothing about `0.4.0`, failed to build against a version it has never
   been paired with. That is the defect #4 was, in a new place (#22)
 
@@ -565,7 +566,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Those floors are not dropped, they move to the per-package runs, where the floor is installed and
   only the packages that actually declare it are built. Dropping them would have cost a real
   finding: loopzero-di#44 was found exactly this way. Coverage is strictly larger than before —
-  `loopzero-di` now exercises `@getloopscale/loopzero-di@0.1.1` for `di-agent` and `@getloopscale/loopzero-di@0.2.0` for `orm`
+  `loopzero-di` now exercises `loopzero-di@0.1.1` for `di-agent` and `loopzero-di@0.2.0` for `orm`
   as separate claims, where the global override could only ever test one of them (#22)
 
 
@@ -579,7 +580,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   It holds when the pinned `dep-check-version` is not on the registry yet, which is the state a
   version bump lands in before its tag: moving there would send consumers to
-  `npx @getloopscale/loopzero-dep-check@<unpublished>`, a failure at the point of use rather than a stale one
+  `npx loopzero-dep-check@<unpublished>`, a failure at the point of use rather than a stale one
   (#15)
 
 
@@ -615,7 +616,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `build-command --package` builds the named package **and its workspace dependencies**, not the
   whole workspace. Building everything at a floor only some packages claim fails the ones whose own
-  ranges exclude it — measured on `loopzero-sdk`, where building at `@getloopscale/loopzero-sdk@4.4.1` failed on
+  ranges exclude it — measured on `loopzero-sdk`, where building at `loopzero-sdk@4.4.1` failed on
   `sdk-cache`, which declares `>=4.54.0`. That is the defect #4 was, one level down (#16)
 
 - Diagnostics from the floor commands go to stderr rather than stdout, so `floor-matrix` output
@@ -640,7 +641,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same cut. It could not before, and no manifest change could make it: `pnpm pack` rewrites
   `workspace:^` to the new local version — correctly — and the install then asked npm for the
   version that pull request exists to publish, answering `ETARGET`. Measured on
-  `getloopscale/loopzero#524`, where `@getloopscale/loopzero@0.57.0` asked for `@getloopscale/loopzero-agents@^12.1.0` while the
+  `getloopscale/loopzero#524`, where `loopzero@0.57.0` asked for `loopzero-agents@^12.1.0` while the
   registry had `12.0.0`. Every monorepo publishing two interdependent packages together meets this
   on its first version pull request (#17)
 
@@ -658,7 +659,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The gate runs the `@getloopscale/loopzero-dep-check` version that was just released. `0.5.0` published to npm
+- The gate runs the `loopzero-dep-check` version that was just released. `0.5.0` published to npm
   while the workflow's `dep-check-version` default stayed at `0.4.0` and the `v1` tag stayed on the
   commit before it, so no consumer received the release — the floor leg went on not naming its
   untested floors. Second time the moving ref has been left behind after a publish; the first was
@@ -679,8 +680,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The range-floor leg names the declared floors it does NOT exercise. It pins the bottom of the
   intersection of every declared range, which is the only version a single global override can
   honestly take — and the consequence is that when two packages declare different ranges for the
-  same sibling, only the higher floor is ever installed. `@getloopscale/loopzero-di-agent` promises
-  `@getloopscale/loopzero-di >=0.1.1` and nothing verified 0.1.1; four packages in `loopzero-sdk` promise
+  same sibling, only the higher floor is ever installed. `loopzero-di-agent` promises
+  `loopzero-di >=0.1.1` and nothing verified 0.1.1; four packages in `loopzero-sdk` promise
   `>=4.0.0` and only 4.19.3 ran. The gap is not closed — closing it means installing each package
   against its own floor, N installs and a different job shape — but it is no longer invisible, so
   a green leg is not read as coverage it does not have (#6)
@@ -720,8 +721,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a package declaring `^0.2.0` had its suite run against `0.1.1` and was reported as
   broken for a combination no installer would resolve. The floor is now the bottom of the
   intersection: the lowest published version every declared range admits. Measured on
-  `getloopscale/loopzero-di`, where `@getloopscale/loopzero-di-agent` declares `>=0.1.1 <0.3` and
-  `@getloopscale/loopzero-orm` declares `^0.2.0` — the leg now pins `0.2.0` rather than `0.1.1` (#4)
+  `getloopscale/loopzero-di`, where `loopzero-di-agent` declares `>=0.1.1 <0.3` and
+  `loopzero-orm` declares `^0.2.0` — the leg now pins `0.2.0` rather than `0.1.1` (#4)
 - A sibling whose declared ranges share no published version is reported and left unpinned
   instead of silently resolved in favour of one of them. A workspace that cannot be
   installed as declared is a finding, not something for the floor leg to arbitrate (#4)

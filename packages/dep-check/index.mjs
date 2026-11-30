@@ -52,7 +52,7 @@ const USAGE = `dep-check <command> [--root <dir>] [--json]
   registry                    (C) declared range vs the sibling's published latest. Never exits 1.
   consumers <pkg> <version>   (E) who breaks if <pkg> publishes <version>.
   install                     (D) pack, install as a consumer, assert one copy of each sibling. Exits 1 on failure.
-  audit                       every PUBLISHED package in the scope, not only the ones in this checkout.
+  audit                       every PUBLISHED first-party package, not only the ones in this checkout.
   impact                      who breaks if THIS checkout publishes the versions in its manifests.
   floor-overrides             the overrides that pin every sibling to the bottom of its range.
   pin-floors                  write those overrides into the repository's manifest, where its
@@ -247,7 +247,7 @@ async function commandInstall(root) {
   for (const p of workspace) latestServed.set(p.name, await latestVersion(p.name));
 
   // Every sibling ANY workspace package references, not only the ones this repository publishes.
-  // `@getloopscale/loopzero-sdk` is an ecosystem sibling published from another repository, so it appears in
+  // `loopzero-sdk` is an ecosystem sibling published from another repository, so it appears in
   // `references` and never in `workspace` — and both maps above were keyed on `workspace` alone.
   // The result was that the sibling with the most consequential range had no version data at all,
   // and `peerInstallSpecs` fell through to `@latest` for exactly the package where the dist-tag is
@@ -306,7 +306,7 @@ async function commandInstall(root) {
 }
 
 /**
- * The organisation-wide view: every package PUBLISHED under the scope, whether or not
+ * The organisation-wide view: every first-party package PUBLISHED, whether or not
  * a repository in this checkout owns it.
  *
  * The other commands read a repository, so a package with no repository is invisible
@@ -346,7 +346,7 @@ async function commandAudit() {
   }
   findings.sort((a, b) => b.majorsBehind - a.majorsBehind);
   report({
-    title: "audit) every published package in the scope",
+    title: "audit) every published first-party package",
     findings,
     note: `  Swept ${names.length} published packages. \`deprecated\` means the registry already warns people.`,
     columns: (f) =>
@@ -451,8 +451,8 @@ async function lowestFloors(root) {
   // A sibling that lives in this workspace does not go into the GLOBAL override — the override is
   // one value for the whole tree, and forcing a published version over a workspace link fails the
   // packages that consume it via `workspace:` and never see an old one. Measured on loopzero#526:
-  // `@getloopscale/loopzero-http` was pinned at `0.4.0`, the floor of the `>=0.1.0-alpha.0` that
-  // `@getloopscale/loopzero-agents` declares, and `packages/loopzero` — which declares `workspace:^` and claims
+  // `loopzero-http` was pinned at `0.4.0`, the floor of the `>=0.1.0-alpha.0` that
+  // `loopzero-agents` declares, and `packages/loopzero` — which declares `workspace:^` and claims
   // nothing about `0.4.0` — failed to build. Defect #4 exactly, in a new place.
   //
   // The claim is still worth checking, and it is checked: these go to the PER-PACKAGE runs, where
@@ -633,7 +633,7 @@ function commandBuildCommand(root) {
   const script = detectBuildScript(root);
   // `--package` builds that package AND what it depends on, nothing else. Building the whole
   // workspace at a floor only one package claims fails the packages whose own ranges exclude it:
-  // measured on loopzero-sdk, `pnpm build` at `@getloopscale/loopzero-sdk@4.4.1` failed on `sdk-cache`, which
+  // measured on loopzero-sdk, `pnpm build` at `loopzero-sdk@4.4.1` failed on `sdk-cache`, which
   // declares `>=4.54.0` and has no business being compiled there. That is the defect #4 was,
   // reintroduced one level down.
   // `--package` may be repeated. One invocation for the whole leg plans the task graph once and

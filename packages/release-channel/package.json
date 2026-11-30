@@ -1,5 +1,5 @@
 {
-  "name": "@getloopscale/loopzero-release-channel",
+  "name": "loopzero-release-channel",
   "version": "0.1.0",
   "description": "Guards the boundary between a prerelease channel and `latest`: the channel a repository declares and the state changesets is actually in must agree, so an accidental `pre exit` cannot publish a stable version in silence.",
   "type": "module",

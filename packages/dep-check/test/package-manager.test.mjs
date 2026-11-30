@@ -17,7 +17,7 @@ describe("detectPackageManager", () => {
     // Trusting the field would run `pnpm install --frozen-lockfile` on a healthy repo.
     const root = scratch({
       lockfile: "package-lock.json",
-      manifest: { name: "@getloopscale/loopzero-skills", packageManager: "pnpm@10.34.1" },
+      manifest: { name: "loopzero-skills", packageManager: "pnpm@10.34.1" },
     });
     expect(detectPackageManager(root).manager).toBe("npm");
   });
@@ -44,9 +44,9 @@ describe("detectPackageManager", () => {
 describe("pinOverrides", () => {
   it("test_writes_pnpm_overrides_under_the_pnpm_key", () => {
     const root = scratch({ lockfile: "pnpm-lock.yaml" });
-    pinOverrides(root, { "@getloopscale/loopzero-agents": "11.0.0" });
+    pinOverrides(root, { "loopzero-agents": "11.0.0" });
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(manifest.pnpm.overrides).toEqual({ "@getloopscale/loopzero-agents": "11.0.0" });
+    expect(manifest.pnpm.overrides).toEqual({ "loopzero-agents": "11.0.0" });
     expect(manifest.overrides).toBeUndefined();
   });
 
@@ -54,17 +54,17 @@ describe("pinOverrides", () => {
     // Writing to the wrong field is silently ignored: the reinstall resolves the same
     // versions, the suite passes, and the floor leg reports a bottom it never visited.
     const root = scratch({ lockfile: "package-lock.json" });
-    pinOverrides(root, { "@getloopscale/loopzero-sdk": "4.0.1" });
+    pinOverrides(root, { "loopzero-sdk": "4.0.1" });
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(manifest.overrides).toEqual({ "@getloopscale/loopzero-sdk": "4.0.1" });
+    expect(manifest.overrides).toEqual({ "loopzero-sdk": "4.0.1" });
     expect(manifest.pnpm).toBeUndefined();
   });
 
   it("test_keeps_overrides_the_repository_already_had", () => {
     const root = scratch({ lockfile: "pnpm-lock.yaml", manifest: { name: "x", pnpm: { overrides: { esbuild: "0.25.0" } } } });
-    pinOverrides(root, { "@getloopscale/loopzero-sdk": "4.0.1" });
+    pinOverrides(root, { "loopzero-sdk": "4.0.1" });
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(manifest.pnpm.overrides).toEqual({ esbuild: "0.25.0", "@getloopscale/loopzero-sdk": "4.0.1" });
+    expect(manifest.pnpm.overrides).toEqual({ esbuild: "0.25.0", "loopzero-sdk": "4.0.1" });
   });
 
   it("test_refuses_to_pin_when_it_cannot_tell_which_manager_to_pin_for", () => {
@@ -82,14 +82,14 @@ describe("batchedWithDeps — one invocation for a leg that claims several packa
     // -34% and -39%. Ten invocations re-plan the graph ten times and rebuild the shared
     // dependencies each round; one invocation plans once and builds each dependency once.
     const pnpm = { file: "pnpm-lock.yaml" };
-    expect(batchedWithDeps(pnpm, ["@getloopscale/loopzero-a", "@getloopscale/loopzero-b"])).toEqual([
-      "pnpm", "--filter", "@getloopscale/loopzero-a...", "--filter", "@getloopscale/loopzero-b...", "run",
+    expect(batchedWithDeps(pnpm, ["loopzero-a", "loopzero-b"])).toEqual([
+      "pnpm", "--filter", "loopzero-a...", "--filter", "loopzero-b...", "run",
     ]);
   });
 
   it("test_a_single_package_batches_to_the_same_thing_the_loop_would_run", () => {
     const pnpm = { file: "pnpm-lock.yaml" };
-    expect(batchedWithDeps(pnpm, ["@getloopscale/loopzero-a"])).toEqual(["pnpm", "--filter", "@getloopscale/loopzero-a...", "run"]);
+    expect(batchedWithDeps(pnpm, ["loopzero-a"])).toEqual(["pnpm", "--filter", "loopzero-a...", "run"]);
   });
 
   it("test_returns_null_for_a_manager_whose_multi_package_form_was_not_verified", () => {

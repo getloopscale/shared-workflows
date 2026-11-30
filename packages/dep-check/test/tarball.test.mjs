@@ -8,13 +8,13 @@ import { installFromTarball } from "../src/tarball.mjs";
 /**
  * The packer choice, which is the one decision in `installFromTarball` that can be wrong silently.
  *
- * `npm pack` copies `"@getloopscale/loopzero-sdk": "workspace:^"` into the tarball verbatim; only pnpm rewrites the
+ * `npm pack` copies `"loopzero-sdk": "workspace:^"` into the tarball verbatim; only pnpm rewrites the
  * workspace protocol at pack time. Packing a workspace member with npm therefore produces an artefact
  * that installs NOWHERE — `EUNSUPPORTEDPROTOCOL` — and the check fails on the packer rather than on
  * the package. Measured on loopzero-sdk/packages/acp:
  *
- *     npm  pack -> "@getloopscale/loopzero-sdk": "workspace:^"
- *     pnpm pack -> "@getloopscale/loopzero-sdk": "^4.58.0"
+ *     npm  pack -> "loopzero-sdk": "workspace:^"
+ *     pnpm pack -> "loopzero-sdk": "^4.58.0"
  *
  * The bug that made this test necessary was not the choice itself but WHERE it looked: detection ran
  * against the package directory, and in a workspace the lockfile lives at the root, so
@@ -50,7 +50,7 @@ describe("which packer a workspace member gets", () => {
   });
 
   it("test_an_npm_repository_still_answers_npm", () => {
-    // Not every repository is a pnpm workspace — @getloopscale/loopzero-skills is on npm, and there `npm pack` is
+    // Not every repository is a pnpm workspace — loopzero-skills is on npm, and there `npm pack` is
     // both correct and the only option. The fix must not hardcode pnpm.
     const root = mkdtempSync(join(tmpdir(), "dep-check-npm-"));
     writeFileSync(join(root, "package.json"), JSON.stringify({ name: "solo", version: "1.0.0" }));

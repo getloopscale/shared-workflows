@@ -10,6 +10,8 @@
  * packument answers every question about a package at once and a subprocess per
  * question turns a 13-package sweep into 40 spawns.
  */
+import { FIRST_PARTY_NAMES, isSibling } from "./checks.mjs";
+
 const REGISTRY = process.env.NPM_REGISTRY ?? "https://registry.npmjs.org";
 
 async function getJson(url) {
@@ -54,23 +56,20 @@ export async function publishedVersions(name) {
 }
 
 /**
- * The two framework packages whose names do not start with `@getloopscale/loopzero-`. The scope
- * is shared with the platform's own packages, so the ecosystem is matched by that prefix and
- * these two names are listed.
- */
-const FRAMEWORK_ENTRY_PACKAGES = ["@getloopscale/loopzero", "@getloopscale/create-loopzero"];
-
-/**
  * Keep the ecosystem's own packages out of a full-text search result.
  *
- * The registry search API does not honour a `scope:` qualifier — `text=scope:loopzero`
- * returns zero results while `text=@getloopscale` returns every package — so the query is
- * full text and the filtering happens here. Without this, any third-party package
- * whose README mentions loopzero would be swept in and asked about its peers.
+ * The packages carry no npm scope, so the search is full text on the name (`text=loopzero`) and
+ * the filtering happens here, by the same name rule `isSibling` applies. Without it, any
+ * third-party package whose README mentions loopzero (`awesome-loopzero`, `@acme/loopzero-tools`)
+ * would be swept in and asked about its peers. A third-party `loopzero-<anything>` still gets
+ * through: an unscoped prefix is not a namespace, and nothing in a name can tell them apart.
  */
 export function keepEcosystemPackages(names) {
-  return [...new Set(names.filter((n) => n?.startsWith("@getloopscale/loopzero-") || FRAMEWORK_ENTRY_PACKAGES.includes(n)))].sort();
+  return [...new Set(names.filter(isSibling))].sort();
 }
+
+/** The registry caps one search page at 250 results. */
+const SEARCH_PAGE_SIZE = 250;
 
 /**
  * Which packages this organisation publishes.
@@ -79,11 +78,32 @@ export function keepEcosystemPackages(names) {
  * of an ecosystem that gains a package every few weeks is wrong within a month —
  * and a reverse check that silently omits a consumer is worse than no reverse check,
  * since it reports "nobody breaks" with authority.
+ *
+ * The names that do not start with `loopzero-` (`loopzero`, `create-loopzero`, `loopclaw`) are
+ * appended unconditionally: a full-text search for `loopzero` does not reliably return a package
+ * whose name lacks the word. A search that finds no `loopzero-<part>` at all throws instead of
+ * returning those three names, because an empty discovery would make every reverse check report
+ * "nobody depends on this" with nothing having been asked.
+ *
+ * `fetchJson` is injectable so the paging and the empty-result guard can be tested offline.
  */
-export async function discoverEcosystemPackages() {
-  const doc = await getJson(`${REGISTRY}/-/v1/search?text=%40getloopscale&size=250`);
-  const names = (doc?.objects ?? []).map((o) => o?.package?.name);
-  return keepEcosystemPackages([...names, ...FRAMEWORK_ENTRY_PACKAGES]);
+export async function discoverEcosystemPackages({ fetchJson = getJson, registry = REGISTRY } = {}) {
+  const names = [];
+  for (let from = 0; ; from += SEARCH_PAGE_SIZE) {
+    const doc = await fetchJson(`${registry}/-/v1/search?text=loopzero&size=${SEARCH_PAGE_SIZE}&from=${from}`);
+    const objects = doc?.objects ?? [];
+    names.push(...objects.map((o) => o?.package?.name));
+    const total = Number(doc?.total ?? 0);
+    if (objects.length < SEARCH_PAGE_SIZE || from + objects.length >= total) break;
+  }
+  const found = keepEcosystemPackages(names);
+  if (!found.some((n) => n.startsWith("loopzero-"))) {
+    throw new Error(
+      `registry search at ${registry} for "loopzero" returned no loopzero-<part> package (${names.length} hits in total); ` +
+        "refusing to treat an empty discovery as an ecosystem with no consumers",
+    );
+  }
+  return keepEcosystemPackages([...found, ...FIRST_PARTY_NAMES]);
 }
 
 /**

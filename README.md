@@ -15,7 +15,7 @@ gate instead of eleven that drift.
 | [`actions/promotion-gate`](actions/promotion-gate) | Composite action: the per-commit check behind the gate's delivery path. |
 | [`actions/setup`](actions/setup) | Composite action: Node, the declared package manager, a cache that cannot outlive it, a frozen install. |
 | [`actions/npm-oidc`](actions/npm-oidc) | Composite action: the npm that can publish over OIDC, asserted rather than assumed. |
-| [`packages/dep-check`](packages/dep-check) | `@getloopscale/loopzero-dep-check` — the tool the workflows invoke. |
+| [`packages/dep-check`](packages/dep-check) | `loopzero-dep-check` — the tool the workflows invoke. |
 
 ## Adopting the gate
 
@@ -74,7 +74,7 @@ on their next run, which is the entire reason a reusable workflow exists. Pinnin
 commit SHA would mean eleven pull requests to correct one gate, which is how a central policy stops
 being central.
 
-**The tool does not move.** `@getloopscale/loopzero-dep-check` is pinned to an exact version by the workflow's
+**The tool does not move.** `loopzero-dep-check` is pinned to an exact version by the workflow's
 `dep-check-version` input, so a behaviour change in the detector is a version bump somebody
 reviewed — not something that arrives overnight because the tool's main branch moved. The pin lives
 in one file here rather than in eleven callers.

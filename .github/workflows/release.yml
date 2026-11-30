@@ -1,4 +1,4 @@
-# Publishes @getloopscale/loopzero-dep-check on a version tag.
+# Publishes loopzero-dep-check on a version tag.
 #
 # Trusted publishing: npm mints a short-lived credential from this workflow's OIDC token, so
 # there is no secret in this repository and nothing to rotate. Provenance — a signed statement
@@ -166,7 +166,7 @@ jobs:
     needs: publish
     # Only after a publish that actually succeeded. A `v1` pointing at a commit whose publish
     # failed sends every consumer to a version that is not on the registry — worse than lagging,
-    # because `npx @getloopscale/loopzero-dep-check@<missing>` fails at the point of use rather than quietly
+    # because `npx loopzero-dep-check@<missing>` fails at the point of use rather than quietly
     # running an older one.
     if: needs.publish.result == 'success' && startsWith(github.ref, 'refs/tags/dep-check-v')
     runs-on: ubuntu-latest
@@ -183,16 +183,16 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#dep-check-v}"
-          echo "checking the registry for @getloopscale/loopzero-dep-check@$version"
+          echo "checking the registry for loopzero-dep-check@$version"
           for attempt in 1 2 3 4 5; do
-            if npm view "@getloopscale/loopzero-dep-check@$version" version >/dev/null 2>&1; then
+            if npm view "loopzero-dep-check@$version" version >/dev/null 2>&1; then
               echo "registry serves $version"
               exit 0
             fi
             echo "not visible yet (attempt $attempt) — registry propagation, waiting"
             sleep 10
           done
-          echo "::error::@getloopscale/loopzero-dep-check@$version is not on the registry; refusing to move v1 to a version consumers cannot install"
+          echo "::error::loopzero-dep-check@$version is not on the registry; refusing to move v1 to a version consumers cannot install"
           exit 1
 
       - name: Move v1

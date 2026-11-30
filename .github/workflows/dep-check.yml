@@ -27,12 +27,12 @@ on:
         default: '22.12'
       dep-check-version:
         description: |
-          The @getloopscale/loopzero-dep-check version this gate runs. Pinned by default and on purpose: the
+          The loopzero-dep-check version this gate runs. Pinned by default and on purpose: the
           workflow is referenced by a moving ref so a policy change reaches every caller, but the
           TOOL is a semver artifact, so a behaviour change is a version bump somebody reviewed.
           The pin lives here rather than in eleven callers.
         type: string
-        default: '0.12.0'
+        default: '0.1.0'
       run-floor-check:
         description: |
           Also run the suite against the BOTTOM of every declared sibling range, not only
@@ -54,7 +54,7 @@ on:
           The build the floor leg runs before the suite. Leave empty to derive it with
           `dep-check build-command`, which runs the repository's `build` script. Set it when
           that script also builds applications whose ranges the leg does not check: loopzero's
-          `build` compiled `apps/loopbot`, which pins `@getloopscale/loopzero-sdk` exactly and uses APIs the
+          `build` compiled `apps/loopclaw`, which pins `loopzero-sdk` exactly and uses APIs the
           shared floor (`5.32.0`) lacks, so the leg failed on the application and never on a
           range. `pnpm build:packages` there builds only what the floors are a claim about.
         type: string
@@ -148,12 +148,12 @@ jobs:
         # dependency problem instead of a wrong guess.
         run: |
           set -euo pipefail
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
           echo "detected: $cmd"
           cd repo && $cmd
 
       - name: A — declared range vs installed version
-        run: npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" manifest --root repo
+        run: npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" manifest --root repo
 
       - name: D — install the tarball as a consumer would
         id: install-check
@@ -161,7 +161,7 @@ jobs:
         # Asks two questions, not one: does it install at all, and is there exactly one
         # copy of each sibling in the tree. The studio defect passed the first and failed
         # the second — npm installed two runtimes and hoisted the older one to the root.
-        run: npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install --root repo
+        run: npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install --root repo
 
       - name: What this run actually checked
         # A job that reports `success` with its expensive leg SKIPPED is indistinguishable, from
@@ -236,7 +236,7 @@ jobs:
         # dependency problem instead of a wrong guess.
         run: |
           set -euo pipefail
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
           echo "detected: $cmd"
           cd repo && $cmd
 
@@ -246,14 +246,14 @@ jobs:
         # yarn. Writing to the wrong one is silently ignored, and then the reinstall
         # resolves the same versions, the suite passes, and the leg reports a floor it
         # never visited. That is why the choice lives in a tested module rather than here.
-        run: npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" pin-floors --root repo
+        run: npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" pin-floors --root repo
 
       - name: Reinstall at the floor
         # Deliberately NOT frozen: pinning a floor IS a resolution change, and the whole
         # point of the leg is to resolve differently from the committed lockfile.
         run: |
           set -euo pipefail
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo --unlocked)
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo --unlocked)
           echo "detected: $cmd"
           cd repo && $cmd
 
@@ -276,7 +276,7 @@ jobs:
           if [ -n "${CALLER_BUILD}" ]; then
             cmd="${CALLER_BUILD}"
           else
-            cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" build-command --root repo)
+            cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" build-command --root repo)
           fi
           if [ -z "$cmd" ]; then
             echo "no build script in this repository — nothing to build"
@@ -304,7 +304,7 @@ jobs:
           if [ -n "${CALLER_COMMAND}" ]; then
             cmd="${CALLER_COMMAND}"
           else
-            cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" run-command --root repo test)
+            cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" run-command --root repo test)
           fi
           echo "suite: $cmd"
           cd repo && $cmd
@@ -334,7 +334,7 @@ jobs:
         # what was missing was anyone knowing WHO, at a moment when it could still be
         # discussed. A gate that blocked here would just be routed around.
         run: |
-          npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" impact --root repo | tee impact.txt
+          npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" impact --root repo | tee impact.txt
           {
             echo "### Consumers this release would strand"
             echo ""
@@ -345,7 +345,7 @@ jobs:
 
   # The floor leg writes ONE global override per sibling, so it can only pin a version every
   # declared range admits — the bottom of the intersection. Where ranges diverge, the lower floors
-  # are never installed: `@getloopscale/loopzero-sdk-pty` claims `>=4.4.1` while the leg tests `4.54.0`, and
+  # are never installed: `loopzero-sdk-pty` claims `>=4.4.1` while the leg tests `4.54.0`, and
   # nothing verifies the claim.
   #
   # That gap is not hypothetical. Four packages in loopzero-sdk declared `>=4.0.0` and none of them
@@ -384,7 +384,7 @@ jobs:
           set -euo pipefail
           # stderr to a file and back to the log: the next step reads the reason from it, and a
           # process substitution would leave the flush racing the step boundary.
-          matrix="$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" floor-matrix --root repo 2>plan-stderr.log)"
+          matrix="$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" floor-matrix --root repo 2>plan-stderr.log)"
           cat plan-stderr.log >&2
           count="$(printf '%s' "$matrix" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).length))")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -458,7 +458,7 @@ jobs:
       - name: Install the repository under test
         run: |
           set -euo pipefail
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo)
           echo "detected: $cmd"
           cd repo && $cmd
 
@@ -466,19 +466,19 @@ jobs:
         env:
           DEP: ${{ matrix.run.dep }}
           VERSION: ${{ matrix.run.version }}
-        run: npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" pin-one --root repo "$DEP" "$VERSION"
+        run: npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" pin-one --root repo "$DEP" "$VERSION"
 
       - name: Reinstall at that floor
         run: |
           set -euo pipefail
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo --unlocked)
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" install-command --root repo --unlocked)
           echo "detected: $cmd"
           cd repo && $cmd
 
       - name: Build, filtered to what claims this floor
         # NOT the whole workspace. Building everything at a floor only some packages claim fails
         # the packages whose own ranges exclude it — measured on loopzero-sdk, where `pnpm build`
-        # at `@getloopscale/loopzero-sdk@4.4.1` failed on `sdk-cache`, which declares `>=4.54.0`. That is the
+        # at `loopzero-sdk@4.4.1` failed on `sdk-cache`, which declares `>=4.54.0`. That is the
         # defect #4 was, reintroduced one level down. `--package` builds the claimant and its
         # workspace dependencies, and nothing else.
         env:
@@ -497,7 +497,7 @@ jobs:
           set -euo pipefail
           args=()
           for pkg in $PACKAGES; do args+=(--package "$pkg"); done
-          cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" build-command --root repo "${args[@]}")
+          cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" build-command --root repo "${args[@]}")
           if [ -z "$cmd" ]; then
             echo "no build script in this repository — nothing to build"
             exit 0
@@ -513,7 +513,7 @@ jobs:
         run: |
           set -euo pipefail
           for pkg in $PACKAGES; do
-            cmd=$(npx --yes "@getloopscale/loopzero-dep-check@${DEP_CHECK_VERSION}" run-command --root repo --package "$pkg" test)
+            cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" run-command --root repo --package "$pkg" test)
             echo "::group::$pkg"
             echo "suite: $cmd"
             (cd repo && $cmd)

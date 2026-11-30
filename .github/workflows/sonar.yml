@@ -79,7 +79,7 @@ on:
           Run before the coverage command. A workspace whose packages import each other through
           their published entry points needs `dist/` to exist before any test can import them —
           measured on loopzero-sdk, where the coverage run failed with
-          `Failed to resolve entry for package "@getloopscale/loopzero-sdk"` and three assertions reading
+          `Failed to resolve entry for package "loopzero-sdk"` and three assertions reading
           `missing dist/index.js — run 'pnpm build'`. The scan still completed, silently, with no
           coverage at all.
 

@@ -17,7 +17,7 @@ description: >-
 # ## Why an ecosystem of separate repositories needs this more than a monorepo does
 #
 # A monorepo snapshots so a reviewer can install a pull request. Here the sharper need is
-# cross-repository: `@getloopscale/loopzero-http` goes to 2.0.0 in one repository while `loopzero-plugins` declares
+# cross-repository: `loopzero-http` goes to 2.0.0 in one repository while `loopzero-plugins` declares
 # a range in another, and nothing finds out until a release runs `dep-check`. Measured on
 # 2026-08-31: three published packages were uninstallable by any npm user for exactly that reason.
 # A snapshot lets the second repository install the first one's unmerged change and answer the

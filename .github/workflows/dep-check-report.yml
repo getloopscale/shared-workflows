@@ -2,13 +2,13 @@
 #
 # It asks the one question no repository can answer about itself: does the range a
 # package declares still admit the sibling's published `latest`? That needs the
-# registry, which is exactly why it must not gate a push — on the day @getloopscale/loopzero-sdk
+# registry, which is exactly why it must not gate a push — on the day loopzero-sdk
 # cuts a major, every repository in the organisation would go red without anyone
 # having touched anything, and a build that breaks on someone else's release schedule
 # teaches a team to ignore red.
 #
-# One workflow, not nine. The sweep reads the registry, so it sees every package
-# published under the scope — including the ones no repository owns, which is how
+# One workflow, not nine. The sweep reads the registry, so it sees every published
+# first-party package, including the ones no repository owns, which is how
 # five undeprecated packages declaring peers on dead majors were found. No repository's
 # CI could have caught those: no repository contains them.
 name: Dependency Report
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   report:
-    name: sweep the scope
+    name: sweep the ecosystem
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

@@ -1,9 +1,9 @@
-# @getloopscale/loopzero-release-channel
+# loopzero-release-channel
 
 Refuses a release whose **declared** channel and **actual** changesets prerelease state disagree.
 
 ```bash
-npx @getloopscale/loopzero-release-channel          # run from the repository root
+npx loopzero-release-channel          # run from the repository root
 ```
 
 ```

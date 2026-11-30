@@ -21,7 +21,7 @@ blocking at all.
 | `install` | does the tarball install as a consumer, with one copy of each sibling? | yes | **yes**, at release |
 | `consumers <pkg> <version>` | who breaks if `<pkg>` publishes `<version>`? | yes | no |
 | `impact` | who breaks if THIS checkout publishes what its manifests say? | yes | no |
-| `audit` | the same as `registry`, over every package published in the scope | yes | no |
+| `audit` | the same as `registry`, over every published first-party package (`loopzero`, `create-loopzero`, `loopclaw`, `loopzero-*`) | yes | no |
 
 `registry` is the one that catches a range going stale, and it is exactly the one that must not gate
 a push. On the day a sibling cuts a major, every repository in the organisation would go red without
@@ -32,9 +32,9 @@ a team to ignore red, after which none of the others mean anything either.
 
 Two defects, found on the same afternoon, both in packages that had passed every existing gate:
 
-- `@getloopscale/loopzero-di-agent@0.3.0` declared `peer @getloopscale/loopzero-sdk: ^1.3.0` while importing `@getloopscale/loopzero-sdk/workflow`
+- `loopzero-di-agent@0.3.0` declared `peer loopzero-sdk: ^1.3.0` while importing `loopzero-sdk/workflow`
   at runtime, three majors after the SDK moved on. `npm i` ended in `ERESOLVE`.
-- `@getloopscale/loopzero-studio@0.2.0` declared `peer @getloopscale/loopzero-agents: ^7.6.0` against a published 11.1.0. This
+- `loopzero-studio@0.2.0` declared `peer loopzero-agents: ^7.6.0` against a published 11.1.0. This
   one did **not** fail: npm installed two copies of the runtime and hoisted the old one to the root,
   where application code resolved it first.
 
@@ -42,7 +42,7 @@ Both were internally coherent — the peer and the devDependency agreed with eac
 both were wrong. That is the reason `manifest` alone is not enough: a repository closed over itself
 cannot see this class of defect, by construction.
 
-`test/checks.test.mjs` pins all three historical ranges, including the one `@getloopscale/loopzero-studio@0.2.0`
+`test/checks.test.mjs` pins all three historical ranges, including the one `loopzero-studio@0.2.0`
 had already corrected by hand once. A detector that cannot detect is worse than none, because green
 then means nothing.
 
@@ -71,8 +71,8 @@ node index.mjs floor-overrides --root ../..     # the overrides that pin every r
 node index.mjs pin-floors --root ../..          # ...and write them where this repo's manager reads them
 node index.mjs install-command --root ../..     # pnpm or npm, decided by the lockfile on disk
 node index.mjs impact   --root ../..            # who this checkout's versions would strand
-node index.mjs consumers @getloopscale/loopzero-agents 12.0.0 # who breaks if agents cuts that major
-node index.mjs audit                            # every published package in the scope
+node index.mjs consumers loopzero-agents 12.0.0 # who breaks if agents cuts that major
+node index.mjs audit                            # every published first-party package
 ```
 
 `--json` on any of them for a workflow to read, `--markdown` for an issue body.
@@ -80,7 +80,7 @@ node index.mjs audit                            # every published package in the
 ## One package manager is not assumed
 
 The install command and the overrides field are both chosen from the **lockfile on disk**, never
-from the `packageManager` manifest field, because the two can disagree: `@getloopscale/loopzero-skills` declares
+from the `packageManager` manifest field, because the two can disagree: `loopzero-skills` declares
 `pnpm@10.34.1`, ships a `package-lock.json`, has no `pnpm-lock.yaml`, and runs `npm install` in its
 own CI. A gate that trusted the field would run `pnpm install --frozen-lockfile` there and fail on a
 repository that is perfectly healthy.
@@ -92,7 +92,7 @@ in a tested module rather than in three lines of YAML.
 
 There are **three** places the manager has to be right, not two: the install, the overrides field,
 and the command that runs the suite. The first version of this got two of them and hardcoded
-`pnpm test` for the third, which failed on `@getloopscale/loopzero-skills` with `pnpm: command not found` — exit
+`pnpm test` for the third, which failed on `loopzero-skills` with `pnpm: command not found` — exit
 127, in a job whose name said it had run the suite at the bottom of every declared range. It had run
 nothing. Detecting the manager in two places out of three is indistinguishable from not detecting
 it at all.
@@ -113,7 +113,7 @@ jobs:
 ```
 
 `@v1` is a moving major and the tool inside it is not: the YAML may change under callers so one
-correction reaches everyone, while `@getloopscale/loopzero-dep-check` is pinned to an exact version so a change in
+correction reaches everyone, while `loopzero-dep-check` is pinned to an exact version so a change in
 what the detector detects is a version bump somebody reviewed.
 
 What makes it a gate is marking **Dependency Gate / dependency gate** required in branch protection.
