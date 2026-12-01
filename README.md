@@ -1,7 +1,23 @@
-# shared-workflows
+<p align="center">
+  <img src="./assets/shared-workflows-header.png" alt="shared-workflows, one place to fix a CI gate. 7 reusable workflows and 2 tools." width="100%">
+</p>
 
-Reusable CI workflows for the LoopZero ecosystem, and the tooling they run. One place to correct a
-gate instead of eleven that drift.
+<h1 align="center">One place to fix a CI gate.</h1>
+
+<p align="center">
+  Reusable CI workflows for the LoopZero repositories, and the tooling they run.<br>
+  A gate is corrected here once instead of in eleven copies that drift.
+</p>
+
+<p align="center">
+  <a href="#what-is-here"><strong>What is here</strong></a> ·
+  <a href="#adopting-the-gate"><strong>Adopting the gate</strong></a> ·
+  <a href="#releasing-the-tool"><strong>Releasing the tool</strong></a>
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-C4E34F?style=flat-square&labelColor=111415"></a>
+</p>
 
 ## What is here
 
