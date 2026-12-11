@@ -1,0 +1,101 @@
+name: PyPI release
+
+# The PyPI counterpart of stage-release.yml, for a repository that ships a Python package. No
+# LoopZero repository does yet; this exists so the first one starts from a reviewed release path
+# instead of a token pasted into a secret. Called from that repository's own release.yml:
+#
+#   on:
+#     push:
+#       branches: [main]
+#   permissions: {}
+#   jobs:
+#     release:
+#       uses: getloopscale/shared-workflows/.github/workflows/pypi-release.yml@v1
+#       permissions:
+#         contents: read
+#         actions: read
+#         id-token: write
+#       with:
+#         required-workflows: ci.yml dep-check.yml secret-scan.yml
+#
+# Before the first run, on pypi.org (a "pending publisher" when the project does not exist yet):
+# owner getloopscale, the repository, workflow `release.yml`, environment `pypi`. And in the
+# repository's settings, an environment named `pypi` with the maintainer as required reviewer.
+#
+# Like stage-release.yml it does not run the test suite: `commit-verified` refuses the release
+# unless the required workflows passed on this exact SHA on `develop`. PyPI has no staged upload,
+# so the human approval npm gets from `npm stage approve` comes from the `pypi` environment here:
+# the upload job waits until a reviewer approves it.
+
+on:
+  workflow_call:
+    inputs:
+      required-workflows:
+        description: Space-separated workflow files that must have passed on this SHA on `develop`.
+        required: true
+        type: string
+      working-directory:
+        description: Directory holding pyproject.toml.
+        required: false
+        type: string
+        default: .
+      python-version:
+        required: false
+        type: string
+        default: '3.12'
+
+permissions: {}
+
+jobs:
+  build:
+    name: build the distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: getloopscale/shared-workflows/actions/commit-verified@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        with:
+          workflows: ${{ inputs.required-workflows }}
+          token: ${{ github.token }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Build sdist and wheel
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
+          python -m build --outdir "${RUNNER_TEMP}/dist"
+          python -m twine check --strict "${RUNNER_TEMP}"/dist/*
+          mkdir -p dist-upload && cp "${RUNNER_TEMP}"/dist/* dist-upload/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dist
+          path: ${{ inputs.working-directory }}/dist-upload/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: upload to PyPI (waits for the pypi environment approval)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    concurrency:
+      group: pypi-release-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: python-dist
+          path: dist/
+      # Trusted publishing over OIDC with PEP 740 attestations, no stored token. A version that is
+      # already on PyPI fails the upload, which is the signal that the version was not bumped.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
