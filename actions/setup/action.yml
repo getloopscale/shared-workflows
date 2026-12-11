@@ -141,6 +141,34 @@ runs:
         echo "pnpm ${version} · package.json declares ${declared}"
         echo "version=${version}" >> "$GITHUB_OUTPUT"
 
+    - name: Put npm's node-gyp on PATH for native dependencies
+      if: ${{ inputs.install == 'true' }}
+      shell: bash
+      # pnpm 10 carries no node-gyp, and the runner has none on PATH, so a dependency that compiles
+      # at install (better-sqlite3 13 ships no prebuilt binary; node-pty rebuilds when no prebuild
+      # matches) stopped every install with `node-gyp: not found` (loopzero-sdk run 48850519440,
+      # 2026-12-11). npm ships its own copy, matched to the Node it came with, so this exposes that
+      # one. Adding node-gyp to a repository's lockfile was the other way, and it was measured
+      # worse: node-gyp 12 pulls tar 7, which `pnpm audit --audit-level=high` fails, and node-gyp
+      # 13, on tar 8, refuses Node 22.12, the floor these repositories test on.
+      run: | # zizmor: ignore[github-env] the only line written to GITHUB_PATH is RUNNER_TEMP/node-gyp-bin, a fixed path
+        set -euo pipefail
+        if command -v node-gyp > /dev/null; then
+          echo "node-gyp already on PATH: $(command -v node-gyp)"
+          exit 0
+        fi
+        gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js"
+        if [ ! -f "${gyp}" ]; then
+          echo "::error::npm $(npm --version) ships no node-gyp at ${gyp}"
+          exit 1
+        fi
+        bin="${RUNNER_TEMP}/node-gyp-bin"
+        mkdir -p "${bin}"
+        printf '#!/bin/sh\nexec node "%s" "$@"\n' "${gyp}" > "${bin}/node-gyp"
+        chmod +x "${bin}/node-gyp"
+        echo "${bin}" >> "${GITHUB_PATH}"
+        echo "node-gyp $(node "${gyp}" --version) from npm $(npm --version)"
+
     - name: Install (frozen lockfile)
       if: ${{ inputs.install == 'true' }}
       shell: bash

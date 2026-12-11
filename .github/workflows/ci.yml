@@ -103,6 +103,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           working-directory: fixtures/pnpm-repo
+      - name: A native dependency can compile after the action
+        # The runner has no node-gyp of its own and pnpm 10 carries none; the action exposes npm's.
+        # Without it a dependency that builds at install fails with `node-gyp: not found`.
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v node-gyp
+          node-gyp --version
       - name: The action resolved the DECLARED package manager, not the runner's
         working-directory: fixtures/pnpm-repo
         shell: bash
