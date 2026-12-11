@@ -1,0 +1,58 @@
+name: 'Stage publish'
+description: >-
+  Stages every public package whose version is not on npm yet, in dependency order, over OIDC with
+  provenance. Nothing becomes installable until a maintainer approves it with `npm stage approve`.
+
+# Staged publishing is how these repositories keep a person's second factor on every release while
+# the build and the upload run in CI: `npm stage publish` needs no 2FA, `npm stage approve` does.
+# The trusted publisher on each package is created with `--allow-stage-publish` and without
+# `--allow-publish`, so this workflow can stage and cannot publish.
+#
+# Expects the caller to have checked out, installed and built the repository, and to have run
+# `actions/npm-oidc` with an npm that has `npm stage` (11.15 or later).
+
+inputs:
+  working-directory:
+    description: 'Repository root.'
+    required: false
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - name: Stage the packages that are not on npm yet
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STAGE_SCRIPT: ${{ github.action_path }}/stage-package.sh
+        PACK_DIR: ${{ runner.temp }}/stage-packs
+        SUMMARY_FILE: ${{ runner.temp }}/stage-summary.md
+      run: |
+        set -euo pipefail
+        npm stage --help > /dev/null 2>&1 || {
+          echo "::error::npm $(npm --version) has no 'npm stage'; run actions/npm-oidc with 11.15 or later first"
+          exit 1
+        }
+        RELEASE_CHANNEL="$(node -p "require('./package.json').releaseChannel ?? 'latest'")"
+        export RELEASE_CHANNEL
+        : > "${SUMMARY_FILE}"
+        if [ -f pnpm-workspace.yaml ]; then
+          # `pnpm -r exec` visits packages in dependency order; one at a time keeps that order.
+          pnpm -r --workspace-concurrency=1 exec bash "${STAGE_SCRIPT}"
+        else
+          bash "${STAGE_SCRIPT}"
+        fi
+        {
+          echo "## Release staged on npm"
+          echo
+          echo "Nothing below is installable until it is approved. Approve with your second factor:"
+          echo
+          echo '```'
+          echo 'npm stage list <package>        # the stage id of each version'
+          echo 'npm stage approve <stage-id>'
+          echo '```'
+          echo
+          echo "| package | version | result |"
+          echo "| --- | --- | --- |"
+          cat "${SUMMARY_FILE}"
+        } >> "${GITHUB_STEP_SUMMARY}"

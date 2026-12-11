@@ -226,6 +226,25 @@ jobs:
           echo "declared=${declared} actual=${actual}"
           test "${declared}" = "${actual}"
 
+  stage-publish-action:
+    name: stage-publish action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.12'
+
+      # The script stages real versions on npm, so every branch of it (skip what is published,
+      # refuse a version below latest, accept a rerun, fail on anything else) runs here against a
+      # fake npm before a release depends on it.
+      - name: The staging script handles every case
+        run: node --test 'actions/**/*.test.mjs'
+
   npm-oidc-action:
     name: npm-oidc action
     runs-on: ubuntu-latest

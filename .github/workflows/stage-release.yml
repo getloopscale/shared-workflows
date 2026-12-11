@@ -1,0 +1,90 @@
+name: Stage release
+
+# The release of every LoopZero repository, called from its own release.yml on a push to `main`:
+#
+#   on:
+#     push:
+#       branches: [main]
+#   jobs:
+#     release:
+#       uses: getloopscale/shared-workflows/.github/workflows/stage-release.yml@v1
+#       permissions:
+#         contents: read
+#         actions: read
+#         id-token: write
+#       with:
+#         required-workflows: ci.yml dep-check.yml secret-scan.yml
+#
+# It does not run the test suite. `main` only ever moves to a commit `develop` already holds, and
+# that commit ran the full gate there; `commit-verified` refuses the release unless those runs
+# passed on this exact SHA. What it does run is what the gate does not produce: the build whose
+# output is packed, and the upload.
+#
+# The upload is a STAGE, not a publish. Each version waits on npm until a maintainer approves it
+# with `npm stage approve` and a second factor, which is the approval every release of these
+# packages has needed since the first one.
+
+on:
+  workflow_call:
+    inputs:
+      required-workflows:
+        description: 'Workflow files that must have passed on this commit on develop.'
+        type: string
+        required: true
+      build-command:
+        description: 'Builds every package that is packed. Empty to skip.'
+        type: string
+        required: false
+        default: 'pnpm run build'
+      package-manager:
+        description: 'pnpm (the default) or npm.'
+        type: string
+        required: false
+        default: 'pnpm'
+
+permissions: {}
+
+jobs:
+  stage:
+    name: Stage release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Never cancelled: a run stopped halfway leaves some versions staged and others not. A second
+    # release queues behind the first.
+    concurrency:
+      group: stage-release-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read # commit-verified reads the runs of this commit
+      id-token: write # OIDC for npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: getloopscale/shared-workflows/actions/commit-verified@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        with:
+          workflows: ${{ inputs.required-workflows }}
+
+      - if: inputs.package-manager == 'pnpm'
+        uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+
+      - if: inputs.package-manager == 'npm'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - if: inputs.package-manager == 'npm'
+        run: npm ci --ignore-scripts
+
+      - if: inputs.build-command != ''
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: bash -c "${BUILD_COMMAND}"
+
+      - uses: getloopscale/shared-workflows/actions/npm-oidc@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        with:
+          version: '11.21.3'
+
+      - uses: getloopscale/shared-workflows/actions/stage-publish@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
