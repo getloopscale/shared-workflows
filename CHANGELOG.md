@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `pypi-release.yml`, a reusable release for a repository that ships a Python package: it refuses a commit whose required workflows did not pass on `develop`, builds and checks the sdist and wheel, and uploads them to PyPI through trusted publishing once a reviewer approves the `pypi` environment.
 - `stage-release.yml`, a reusable release workflow for a push to `main`. It checks that the commit already passed the named workflows on `develop`, builds, and stages every public package whose version is not on npm yet, over OIDC with provenance and in dependency order. Nothing becomes installable until a maintainer runs `npm stage approve` with a second factor, and the suite is not run again.
 - `actions/commit-verified`: fails unless each named workflow has a successful push run on the same commit on `develop`.
 - `actions/stage-publish`: the staging step of `stage-release.yml`, tested against a fake npm in CI.
