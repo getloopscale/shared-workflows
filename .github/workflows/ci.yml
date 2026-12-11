@@ -198,7 +198,8 @@ jobs:
           mkdir -p "${shim}"
           # printf, not a heredoc: an indented heredoc body would put spaces before the shebang and
           # the kernel would refuse to exec it, which fails for a reason that has nothing to do with
-          # what this job is testing.
+          # what this job is testing. The single quotes keep `$0` for the shim to expand.
+          # shellcheck disable=SC2016
           printf '%s\n' \
             '#!/usr/bin/env bash' \
             "echo \"Error: Cannot find module '../lib/cli.js'\" >&2" \
@@ -220,7 +221,7 @@ jobs:
           ! npm --version >/dev/null 2>&1 || { echo "::error::the shim is not broken"; exit 1; }
 
       - name: Run the action against the fixture
-        uses: ./actions/setup
+        uses: ./actions/setup # zizmor: ignore[self-repository]
         with:
           working-directory: fixtures/pnpm-repo
 
@@ -472,6 +473,45 @@ jobs:
       - name: It accepts workspace cherry-picks and refuses everything else
         shell: bash
         run: bash ./actions/promotion-gate/check-delivery.test.sh
+
+  # The repository's own secret scan and workflow lint, the same reusable workflows its consumers
+  # call. workflow-lint skips actionlint and zizmor on a pull request that touches no workflow or
+  # local action.
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml # zizmor: ignore[self-repository]
+
+  lint:
+    uses: ./.github/workflows/workflow-lint.yml # zizmor: ignore[self-repository]
+
+  # The single check to require on a pull request into main. It fails when any job failed or was
+  # cancelled, and passes when every job passed or was skipped on purpose.
+  gate:
+    name: PR gate
+    needs:
+      - test
+      - setup-action
+      - setup-action-with-broken-npm
+      - stage-publish-action
+      - npm-oidc-action
+      - checks-pass-action
+      - manifest-check-action
+      - promotion-gate-action
+      - secret-scan
+      - lint
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or did not apply
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          if [ "$FAILED" = "true" ]; then
+            echo "::error::a job failed or was cancelled"
+            exit 1
+          fi
 
   # `v1` is the ref every consumer resolves, and a change that does not reach it did not ship.
   #
