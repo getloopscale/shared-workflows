@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cut-release.yml`, a reusable workflow that cuts a release from one manual dispatch (#3). It versions the pending changesets on top of `workspace`, pushes the commit to `workspace` and `develop` with a GitHub App token so the develop runs start, waits for the required workflows to pass there, fast-forwards `main`, and lists the `npm stage approve` commands from the release run in the job summary. It refuses when `workspace` is not a fast-forward of `develop` or no changeset is pending, and leaves `main` alone when a develop run fails.
+- `renovate.yml`, a reusable workflow that runs self-hosted Renovate with the GitHub App token against the calling repository (#3). Commits carry the author of the `workspace` tip as author and committer, and `platformCommit` is off so GitHub never appears as the committer.
 - `pypi-release.yml`, a reusable release for a repository that ships a Python package: it refuses a commit whose required workflows did not pass on `develop`, builds and checks the sdist and wheel, and uploads them to PyPI through trusted publishing once a reviewer approves the `pypi` environment.
 - `stage-release.yml`, a reusable release workflow for a push to `main`. It checks that the commit already passed the named workflows on `develop`, builds, and stages every public package whose version is not on npm yet, over OIDC with provenance and in dependency order. Nothing becomes installable until a maintainer runs `npm stage approve` with a second factor, and the suite is not run again.
 - `actions/commit-verified`: fails unless each named workflow has a successful push run on the same commit on `develop`.

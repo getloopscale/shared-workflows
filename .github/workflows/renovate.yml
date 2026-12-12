@@ -1,0 +1,128 @@
+name: Renovate
+
+# Self-hosted Renovate for one LoopZero repository, run with the LoopZero GitHub App. Each
+# repository calls it from its own `.github/workflows/renovate.yml`:
+#
+#   on:
+#     schedule:
+#       - cron: '0 3 * * 1'
+#       - cron: '0 8 * * 1'
+#     workflow_dispatch:
+#       inputs:
+#         ignore-schedule:
+#           type: boolean
+#           default: false
+#   permissions: {}
+#   jobs:
+#     renovate:
+#       uses: getloopscale/shared-workflows/.github/workflows/renovate.yml@v1
+#       permissions: {}
+#       with:
+#         app-id: ${{ vars.LOOPZERO_BOT_APP_ID }}
+#         ignore-schedule: ${{ inputs.ignore-schedule == true }}
+#       secrets:
+#         app-private-key: ${{ secrets.LOOPZERO_BOT_PRIVATE_KEY }}
+#
+# The policy (base branch, grouping, schedule, what automerges) lives in the shared preset,
+# getloopscale/renovate-config, which every repository's renovate.json extends. This file only
+# decides how the bot runs and under whose name it commits.
+#
+# Two cron entries, both inside the preset's Monday window: the first opens the update branches,
+# the second automerges the ones whose checks passed in between. A branch automerge is a push to
+# `workspace` by the bot, so it must never come from a GitHub merge: `platformCommit` is off, and
+# every commit is a plain git commit whose author and committer are the author of the workspace tip.
+
+on:
+  workflow_call:
+    inputs:
+      app-id:
+        description: 'ID of the GitHub App whose installation token Renovate runs with.'
+        type: string
+        required: true
+      ignore-schedule:
+        description: 'Run as if inside the schedule, for a manual run outside the Monday window.'
+        type: boolean
+        required: false
+        default: false
+      log-level:
+        description: 'Renovate LOG_LEVEL.'
+        type: string
+        required: false
+        default: 'info'
+    secrets:
+      app-private-key:
+        description: 'Private key of the GitHub App named by app-id.'
+        required: true
+
+permissions: {}
+
+jobs:
+  renovate:
+    name: Renovate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Two runs on the same repository would race on the same branches. The second one waits.
+    concurrency:
+      group: renovate-${{ github.repository }}
+      cancel-in-progress: false
+    permissions: {}
+    steps:
+      - name: Token for Renovate
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write # update branches and the branch automerge into workspace
+          permission-workflows: write # updates to the actions pinned in .github/workflows
+          permission-pull-requests: write # major updates open a pull request
+          permission-issues: write # the dependency dashboard
+          permission-checks: read # automerge waits for the checks of the branch
+          permission-statuses: read
+
+      - name: Commit identity is the author of the workspace tip
+        id: identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        # Read from the history, like cut-release.yml, so the address is written in one place.
+        run: |
+          set -euo pipefail
+          commit="$(gh api "repos/${GITHUB_REPOSITORY}/commits/workspace" --jq '.commit')"
+          author="$(jq -r '"\(.author.name) <\(.author.email)>"' <<< "${commit}")"
+          committer="$(jq -r '"\(.committer.name) <\(.committer.email)>"' <<< "${commit}")"
+          if [ "${author}" != "${committer}" ]; then
+            echo "::error::the workspace tip has author '${author}' and committer '${committer}'; Renovate will not copy an identity that is already split."
+            exit 1
+          fi
+          echo "git-author=${author}" >> "$GITHUB_OUTPUT"
+
+      - name: Force object
+        id: force
+        env:
+          IGNORE_SCHEDULE: ${{ inputs.ignore-schedule }}
+        run: |
+          if [ "${IGNORE_SCHEDULE}" = "true" ]; then
+            echo 'value={"schedule":[]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'value={}' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # Pinned by digest: the image is the code that runs with a token able to push to workspace.
+          renovate-image: ghcr.io/renovatebot/renovate:45.30.7@sha256:7f018b3669fe67ca0ca8b9d7cd01788ec1f1a4bbb808fa472bdc28ce15419492
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_PLATFORM: github
+          RENOVATE_GIT_AUTHOR: ${{ steps.identity.outputs.git-author }}
+          # An App token makes Renovate commit through the API by default, which records GitHub as
+          # the committer. Off, so every commit carries the identity above.
+          RENOVATE_PLATFORM_COMMIT: disabled
+          # A repository without a renovate.json is skipped rather than sent an onboarding PR.
+          RENOVATE_ONBOARDING: 'false'
+          RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_FORCE: ${{ steps.force.outputs.value }}
+          LOG_LEVEL: ${{ inputs.log-level }}
