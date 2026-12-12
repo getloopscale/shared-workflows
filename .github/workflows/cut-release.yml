@@ -1,0 +1,375 @@
+name: Cut release
+
+# Cuts a release of a LoopZero repository in one dispatch. Each repository calls it from its own
+# `.github/workflows/cut-release.yml`:
+#
+#   on:
+#     workflow_dispatch:
+#   permissions: {}
+#   jobs:
+#     cut:
+#       uses: getloopscale/shared-workflows/.github/workflows/cut-release.yml@v1
+#       permissions:
+#         contents: read
+#         actions: read
+#       with:
+#         app-id: ${{ vars.LOOPZERO_BOT_APP_ID }}
+#         version-command: pnpm run version-packages
+#         required-workflows: ci.yml dep-check.yml secret-scan.yml workflow-lint.yml
+#       secrets:
+#         app-private-key: ${{ secrets.LOOPZERO_BOT_PRIVATE_KEY }}
+#
+# What it does, in order:
+#
+#   1. Takes the tip of `workspace` and refuses when `develop` is not an ancestor of it, or when
+#      `.changeset/` holds no pending changeset.
+#   2. Runs the repository's own version command and commits the result as
+#      `chore(release): version packages`, with the author of the `workspace` tip as author and
+#      committer, so the single-author history holds.
+#   3. Pushes that commit to `workspace` and `develop` in one atomic push, with a GitHub App
+#      installation token. A push made with GITHUB_TOKEN starts no workflow, and the develop runs
+#      are the evidence `stage-release.yml` asks for.
+#   4. Waits for every workflow in `required-workflows` to finish its push run on `develop` for
+#      that commit. When one did not succeed, it stops, names the run, and leaves `main` alone.
+#   5. Fast-forwards `main` to the commit, which starts the repository's release.yml and its
+#      stage. It then waits for that run and writes the `npm stage approve` lines to the summary.
+#
+# The npm approval stays a human step: nothing here holds an npm credential.
+
+on:
+  workflow_call:
+    inputs:
+      app-id:
+        description: 'ID of the GitHub App whose installation token pushes the release commit.'
+        type: string
+        required: true
+      version-command:
+        description: 'The command that consumes the pending changesets and bumps the versions.'
+        type: string
+        required: true
+      required-workflows:
+        description: 'Workflow files that must pass on develop before main moves. Use the list in release.yml.'
+        type: string
+        required: true
+      package-manager:
+        description: 'pnpm (the default) or npm.'
+        type: string
+        required: false
+        default: 'pnpm'
+      develop-timeout-minutes:
+        description: 'How long to wait for the develop runs before giving up.'
+        type: number
+        required: false
+        default: 150
+    secrets:
+      app-private-key:
+        description: 'Private key of the GitHub App named by app-id.'
+        required: true
+    outputs:
+      sha:
+        description: 'The release commit.'
+        value: ${{ jobs.version.outputs.sha }}
+
+permissions: {}
+
+# One cut per repository at a time, never cancelled: a cut stopped between the push and the
+# promotion leaves develop ahead of main, which the next cut handles, but a cut stopped while
+# committing could leave half a version bump on workspace.
+concurrency:
+  group: cut-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version and push to develop
+    runs-on: ubuntu-latest
+    # loopzero's version command runs the standalone LoopCode suite before it versions anything.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      versions: ${{ steps.versions.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: workspace
+          # The ancestry check below needs the history of develop and workspace.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: workspace is a fast-forward of develop
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin develop
+          if ! git merge-base --is-ancestor origin/develop HEAD; then
+            echo "::error::develop ($(git rev-parse origin/develop)) is not an ancestor of workspace ($(git rev-parse HEAD)). Bring workspace level with develop before cutting a release."
+            exit 1
+          fi
+          echo "workspace $(git rev-parse HEAD) is $(git rev-list --count origin/develop..HEAD) commits ahead of develop"
+
+      - name: There is something to release
+        run: |
+          set -euo pipefail
+          pending="$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' -print 2>/dev/null | sort)"
+          if [ -z "${pending}" ]; then
+            echo "::error::.changeset/ holds no pending changeset on workspace, so there is nothing to release."
+            exit 1
+          fi
+          echo "pending changesets:"
+          echo "${pending}"
+
+      - name: Release identity is the author of the workspace tip
+        id: identity
+        # Taken from the tip instead of being written here, so the address lives in one place:
+        # the history itself. A tip whose committer differs from its author is refused, because
+        # that is the mark a GitHub merge leaves and copying it would spread it.
+        run: |
+          set -euo pipefail
+          author_name="$(git log -1 --format=%an)"
+          author_email="$(git log -1 --format=%ae)"
+          if [ "${author_name}" != "$(git log -1 --format=%cn)" ] || [ "${author_email}" != "$(git log -1 --format=%ce)" ]; then
+            echo "::error::the workspace tip has author '${author_name}' and committer '$(git log -1 --format=%cn)'; they must be the same person before a release commit copies them."
+            exit 1
+          fi
+          {
+            echo "name=${author_name}"
+            echo "email=${author_email}"
+          } >> "$GITHUB_OUTPUT"
+
+      - if: inputs.package-manager == 'pnpm'
+        uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+
+      - if: inputs.package-manager == 'npm'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - if: inputs.package-manager == 'npm'
+        run: npm ci --ignore-scripts
+
+      - name: Version the packages
+        env:
+          VERSION_COMMAND: ${{ inputs.version-command }}
+          # Read-only. `@changesets/changelog-github` asks the API for the pull request of each
+          # changeset, and refuses to run without a token.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash -c "${VERSION_COMMAND}"
+
+      - name: Collect the new versions
+        id: versions
+        run: |
+          set -euo pipefail
+          list=""
+          while IFS= read -r manifest; do
+            [ -n "${manifest}" ] || continue
+            [ -f "${manifest}" ] || continue
+            new="$(jq -r '.version // empty' "${manifest}")"
+            old="$(git show "HEAD:${manifest}" 2>/dev/null | jq -r '.version // empty' || true)"
+            if [ -n "${new}" ] && [ "${new}" != "${old}" ] && [ "$(jq -r '.private // false' "${manifest}")" != "true" ]; then
+              list="${list}- $(jq -r .name "${manifest}")@${new}"$'\n'
+            fi
+          done < <(git diff --name-only -- 'package.json' '**/package.json')
+          if [ -z "${list}" ]; then
+            echo "::error::the version command changed no public package version. Nothing was committed."
+            git status --short
+            exit 1
+          fi
+          printf '%s' "${list}"
+          {
+            echo "list<<VERSIONS_EOF"
+            printf '%s' "${list}"
+            echo "VERSIONS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Commit
+        id: commit
+        env:
+          GIT_AUTHOR_NAME: ${{ steps.identity.outputs.name }}
+          GIT_AUTHOR_EMAIL: ${{ steps.identity.outputs.email }}
+          GIT_COMMITTER_NAME: ${{ steps.identity.outputs.name }}
+          GIT_COMMITTER_EMAIL: ${{ steps.identity.outputs.email }}
+          VERSIONS: ${{ steps.versions.outputs.list }}
+        # --no-verify: the local hooks guard a developer's machine. This commit is checked where it
+        # counts, by the required workflows on develop, before main can move to it.
+        run: |
+          set -euo pipefail
+          git add -A
+          printf 'chore(release): version packages\n\nReleases:\n\n%s' "${VERSIONS}" > "${RUNNER_TEMP}/message.txt"
+          git commit --quiet --no-verify -F "${RUNNER_TEMP}/message.txt"
+          git log -1 --format='%H%n%an <%ae>%n%cn <%ce>%n%n%B'
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Token for the push
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          # The push to develop carries every workspace commit not yet there, and GitHub refuses a
+          # push that changes a workflow file unless the token may write workflows.
+          permission-workflows: write
+
+      - name: Push to workspace and develop
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        # Atomic and never forced: both refs move, or neither does. A workspace that moved since
+        # the checkout refuses the push, and the cut stops before anything changed.
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "${APP_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${auth}" \
+            push --atomic --no-verify origin \
+            "${SHA}:refs/heads/workspace" "${SHA}:refs/heads/develop"
+          echo "workspace and develop now point at ${SHA}"
+
+  develop-gates:
+    name: Wait for the develop runs
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.develop-timeout-minutes }}
+    permissions:
+      actions: read # read the runs of the release commit
+    steps:
+      - name: Every required workflow passed on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          WORKFLOWS: ${{ inputs.required-workflows }}
+        run: |
+          set -euo pipefail
+          # A run appears a few seconds after the push. Ten minutes without one means the push
+          # started no workflow, which is the failure a GITHUB_TOKEN push would produce.
+          start="$(date +%s)"
+          while :; do
+            pending=0
+            missing=0
+            report=""
+            for workflow in ${WORKFLOWS}; do
+              line="$(gh api \
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${SHA}&branch=develop&event=push&per_page=1" \
+                --jq '.workflow_runs[0] | if . == null then "missing" else "\(.status) \(.conclusion // "-") \(.html_url)" end')"
+              case "${line}" in
+                missing) missing=1 ;;
+                completed*) ;;
+                *) pending=1 ;;
+              esac
+              report="${report}${workflow} ${line}"$'\n'
+            done
+            if [ "${missing}" -eq 1 ] && [ $(( $(date +%s) - start )) -gt 600 ]; then
+              printf '%s' "${report}"
+              echo "::error::a required workflow has no push run on develop for ${SHA} after ten minutes"
+              exit 1
+            fi
+            if [ "${pending}" -eq 0 ] && [ "${missing}" -eq 0 ]; then
+              break
+            fi
+            sleep 60
+          done
+          printf '%s' "${report}"
+          failed="$(printf '%s' "${report}" | awk '$2 != "completed" || $3 != "success"')"
+          if [ -n "${failed}" ]; then
+            while IFS= read -r row; do
+              echo "::error::$(echo "${row}" | awk '{print $1 " ended " $3 ": " $4}')"
+            done <<< "${failed}"
+            echo "::error::main stays where it is. Fix the failure on workspace and cut again."
+            exit 1
+          fi
+          echo "every required workflow passed on develop at ${SHA}"
+
+  promote:
+    name: Fast-forward main
+    needs: [version, develop-gates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Token for the promotion
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Move main to the release commit
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+        # force=false: the API refuses anything but a fast-forward, so main can only gain commits.
+        run: |
+          set -euo pipefail
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/heads/main" -f sha="${SHA}" -F force=false --jq .object.sha
+          echo "main now points at ${SHA}"
+
+  report:
+    name: Wait for the stage and report
+    needs: [version, promote]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read # find the release run and read its log
+    steps:
+      - name: Stage ids
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          VERSIONS: ${{ needs.version.outputs.versions }}
+        run: |
+          set -euo pipefail
+          run_id=""
+          for _ in $(seq 1 20); do
+            run_id="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?head_sha=${SHA}&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')"
+            [ -n "${run_id}" ] && break
+            sleep 15
+          done
+          {
+            echo "## Release ${SHA:0:12}"
+            echo
+            echo "Versions in the release commit:"
+            echo
+            printf '%s\n' "${VERSIONS}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "${run_id}" ]; then
+            echo "::error::main moved to ${SHA} but no release.yml run started for it"
+            exit 1
+          fi
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
+          echo "release run: ${url}"
+          echo "Release run: ${url}" >> "$GITHUB_STEP_SUMMARY"
+          until [ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq .status)" = "completed" ]; do
+            sleep 30
+          done
+          conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq .conclusion)"
+          # The stage step prints `+ name@version (staged with id <uuid>)` for each version.
+          approvals="$(gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --log \
+            | grep -oE '\+ [^ ]+@[^ ]+ \(staged with id [0-9a-f-]+\)' \
+            | sed -E 's/^\+ ([^ ]+) \(staged with id ([0-9a-f-]+)\)$/npm stage approve \2   # \1/' \
+            | sort -u || true)"
+          {
+            echo
+            if [ -n "${approvals}" ]; then
+              echo "Approve each staged version with a second factor:"
+              echo
+              echo '```'
+              printf '%s\n' "${approvals}"
+              echo '```'
+            else
+              echo "The release run printed no stage id. Read its log, or run \`npm stage list <package>\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${approvals}"
+          if [ "${conclusion}" != "success" ]; then
+            echo "::error::the release run ended ${conclusion}: ${url}"
+            exit 1
+          fi
