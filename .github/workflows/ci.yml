@@ -259,7 +259,7 @@ jobs:
       # The script stages real versions on npm, so every branch of it (skip what is published,
       # refuse a version below latest, accept a rerun, fail on anything else) runs here against a
       # fake npm before a release depends on it.
-      - name: The staging script handles every case
+      - name: The action scripts handle every case
         run: node --test 'actions/**/*.test.mjs'
 
   npm-oidc-action:
