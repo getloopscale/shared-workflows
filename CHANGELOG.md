@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The setup action puts the node-gyp bundled with npm on PATH, so a dependency that compiles at install (better-sqlite3, node-pty) no longer stops it with `node-gyp: not found` (getloopscale/loopzero-sdk run 48850519440).
+- The setup action finds npm's node-gyp on Windows runners too, where npm sits beside `node.exe` and the Linux path is empty, and gives it a `.cmd` shim for cmd and PowerShell (getloopscale/loopzero run 48962371092).
 
 - **The setup action installs Node before it installs pnpm, so it provides a toolchain instead of
   requiring one (getloopscale/website#24).** `pnpm/action-setup` installs pnpm by shelling out to
