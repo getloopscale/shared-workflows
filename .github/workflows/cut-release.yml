@@ -148,6 +148,11 @@ jobs:
       - if: inputs.package-manager == 'npm'
         run: npm ci --ignore-scripts
 
+      # A package changesets ignores is versioned by hand, so nothing moves its notes out of
+      # [Unreleased]; an unpublished one with notes still there would ship them as unreleased
+      # (getloopscale/loopzero#91).
+      - uses: getloopscale/shared-workflows/actions/hand-versioned-changelog@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+
       - name: Version the packages
         env:
           VERSION_COMMAND: ${{ inputs.version-command }}
