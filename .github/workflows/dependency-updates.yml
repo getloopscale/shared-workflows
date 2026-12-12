@@ -1,0 +1,29 @@
+name: Dependency updates
+
+# Dependency updates for this repository, run by the LoopZero GitHub App. The policy is the shared
+# preset that renovate.json extends; how the bot runs is in the shared workflow.
+#
+# Both crons fall inside the preset's Monday window (00:00 to 06:59, America/Sao_Paulo): the first
+# opens the update branches, the second automerges the ones whose checks passed in between.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+    - cron: '17 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      ignore-schedule:
+        description: 'Run as if inside the Monday window.'
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  renovate:
+    uses: ./.github/workflows/renovate.yml # zizmor: ignore[self-repository]
+    permissions: {}
+    with:
+      app-id: ${{ vars.LOOPZERO_BOT_APP_ID }}
+      ignore-schedule: ${{ inputs.ignore-schedule == true }}
+    secrets:
+      app-private-key: ${{ secrets.LOOPZERO_BOT_PRIVATE_KEY }}
