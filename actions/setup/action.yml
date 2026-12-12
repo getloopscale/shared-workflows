@@ -157,15 +157,29 @@ runs:
           echo "node-gyp already on PATH: $(command -v node-gyp)"
           exit 0
         fi
-        gyp="$(npm root -g)/npm/node_modules/node-gyp/bin/node-gyp.js"
-        if [ ! -f "${gyp}" ]; then
-          echo "::error::npm $(npm --version) ships no node-gyp at ${gyp}"
+        # npm sits under the global root on Linux and macOS, and beside node.exe on Windows, where
+        # `npm root -g` names an empty prefix instead (loopzero run 48962371092, 2026-12-12).
+        relative="npm/node_modules/node-gyp/bin/node-gyp.js"
+        candidates=("$(npm root -g)/${relative}" "$(dirname "$(command -v node)")/node_modules/${relative}")
+        gyp=""
+        for candidate in "${candidates[@]}"; do
+          if [ -f "${candidate}" ]; then
+            gyp="${candidate}"
+            break
+          fi
+        done
+        if [ -z "${gyp}" ]; then
+          echo "::error::npm $(npm --version) ships no node-gyp at any of: ${candidates[*]}"
           exit 1
         fi
         bin="${RUNNER_TEMP}/node-gyp-bin"
         mkdir -p "${bin}"
         printf '#!/bin/sh\nexec node "%s" "$@"\n' "${gyp}" > "${bin}/node-gyp"
         chmod +x "${bin}/node-gyp"
+        if [ "${RUNNER_OS}" = "Windows" ]; then
+          # cmd and PowerShell, which pnpm runs lifecycle scripts through there, look for .cmd.
+          printf '@node "%s" %%*\r\n' "$(cygpath -w "${gyp}")" > "${bin}/node-gyp.cmd"
+        fi
         echo "${bin}" >> "${GITHUB_PATH}"
         echo "node-gyp $(node "${gyp}" --version) from npm $(npm --version)"
 

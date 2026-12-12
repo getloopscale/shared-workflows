@@ -72,8 +72,8 @@ jobs:
           npx --no-install dep-check --help | grep -q "run-command"
 
   setup-action:
-    name: setup action (node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: setup action (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -81,11 +81,18 @@ jobs:
         # Both paths through the action: an explicit version, and the empty default that
         # falls back to .nvmrc. The second is the one every caller uses, so it is the one
         # most likely to break unnoticed.
+        # Windows runs too: npm lives in another place there, and the node-gyp step broke on it
+        # while Linux stayed green (loopzero run 48962371092).
         include:
           - node: '22'
             explicit: true
+            os: ubuntu-latest
           - node: ''
             explicit: false
+            os: ubuntu-latest
+          - node: ''
+            explicit: false
+            os: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
