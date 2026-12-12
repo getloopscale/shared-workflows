@@ -81,6 +81,8 @@ jobs:
           permission-issues: write # the dependency dashboard
           permission-checks: read # automerge waits for the checks of the branch
           permission-statuses: read
+          # Renovate reads the Dependabot alerts to raise security updates outside the schedule.
+          permission-vulnerability-alerts: read
 
       - name: Commit identity is the author of the workspace tip
         id: identity
