@@ -1,4 +1,5 @@
-# Publishes loopzero-dep-check on a version tag.
+# Publishes loopzero-dep-check on a `dep-check-v*` tag and stages loopzero-release-channel on a
+# `release-channel-v*` tag.
 #
 # Trusted publishing: npm mints a short-lived credential from this workflow's OIDC token, so
 # there is no secret in this repository and nothing to rotate. Provenance — a signed statement
@@ -12,9 +13,14 @@ name: Release
 
 on:
   push:
-    tags: ['dep-check-v*']
+    tags: ['dep-check-v*', 'release-channel-v*']
   workflow_dispatch:
     inputs:
+      package:
+        description: 'The package to release.'
+        type: choice
+        options: [dep-check, release-channel]
+        default: dep-check
       dry_run:
         description: 'Run every gate and pack the tarball, but do not publish.'
         type: boolean
@@ -34,6 +40,7 @@ jobs:
   # here means the thing being published is the thing that was verified, not a namesake.
   verify:
     name: verify
+    if: startsWith(github.ref, 'refs/tags/dep-check-v') || (github.event_name == 'workflow_dispatch' && inputs.package == 'dep-check')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -238,3 +245,85 @@ jobs:
             echo ""
             echo "\`v1\` -> \`$SHA\` ($GITHUB_REF_NAME), verified by reading the ref back."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # loopzero-release-channel has no consumer pin and no moving tag: callers run it from the
+  # `actions/release-channel` source at whatever ref they use. So its release is a gate and a stage.
+  verify-release-channel:
+    name: verify release-channel
+    if: startsWith(github.ref, 'refs/tags/release-channel-v') || (github.event_name == 'workflow_dispatch' && inputs.package == 'release-channel')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version: '22.12'
+
+      - name: Install
+        working-directory: packages/release-channel
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        working-directory: packages/release-channel
+        run: npm test
+
+      - name: The tag must match the version being staged
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: packages/release-channel
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          manifest="$(node -p "require('./package.json').version")"
+          tagged="${TAG#release-channel-v}"
+          echo "manifest=$manifest tag=$tagged"
+          if [ "$manifest" != "$tagged" ]; then
+            echo "::error::tag $TAG does not match version $manifest in packages/release-channel/package.json"
+            exit 1
+          fi
+
+  # A STAGE, not a publish, as in stage-release.yml: the version waits on npm until a maintainer
+  # runs `npm stage approve` with a second factor. The trusted publisher for this package allows
+  # stage publishing only, so this job cannot make a version installable by itself.
+  stage-release-channel:
+    name: stage release-channel on npm
+    needs: verify-release-channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC for the npm trusted publisher and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No `registry-url`, for the reason given in the publish job above: it would write an npmrc
+      # that names NODE_AUTH_TOKEN, and npm prefers a token over OIDC.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version: '22.12'
+
+      # `npm stage` arrived in npm 11.15. The local copies of the actions are used so a release
+      # of this repository does not depend on where `v1` points.
+      - uses: ./actions/npm-oidc # zizmor: ignore[self-repository]
+        with:
+          version: '11.21.3'
+
+      # Nothing is installed: `npm pack` only reads the files listed in package.json, so this job
+      # never runs the package's dependencies while it holds the OIDC token.
+      - if: github.event_name == 'push' || inputs.dry_run == false
+        uses: ./actions/stage-publish # zizmor: ignore[self-repository]
+        with:
+          working-directory: packages/release-channel
+
+      - name: Stage skipped (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        working-directory: packages/release-channel
+        run: |
+          npm pack --dry-run
+          echo "Every gate passed. Re-run with dry_run=false, or push a release-channel-v<version> tag, to stage."
