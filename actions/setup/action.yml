@@ -11,7 +11,7 @@ description: >-
 #
 #   - uses: getloopscale/shared-workflows/actions/setup@v1
 #     with:
-#       node-version: '22.12'   # optional; defaults to .nvmrc
+#       node-version: '22.19'   # optional; defaults to .nvmrc
 
 inputs:
   node-version:
@@ -150,7 +150,7 @@ runs:
       # 2026-12-11). npm ships its own copy, matched to the Node it came with, so this exposes that
       # one. Adding node-gyp to a repository's lockfile was the other way, and it was measured
       # worse: node-gyp 12 pulls tar 7, which `pnpm audit --audit-level=high` fails, and node-gyp
-      # 13, on tar 8, refuses Node 22.12, the floor these repositories test on.
+      # 13, on tar 8, refuses Node 22.12, the floor at the time.
       run: | # zizmor: ignore[github-env] the only line written to GITHUB_PATH is RUNNER_TEMP/node-gyp-bin, a fixed path
         set -euo pipefail
         if command -v node-gyp > /dev/null; then

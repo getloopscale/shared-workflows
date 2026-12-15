@@ -41,7 +41,7 @@ on:
       node-version:
         description: 'Node used for the scan. One version, not a matrix — see `concurrency` below.'
         type: string
-        default: '22.12'
+        default: '22.19'
       pnpm-version:
         description: 'pnpm pinned through corepack. Must match the caller packageManager field.'
         type: string

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The workflows run on Node 22.19 by default, and `loopzero-dep-check` and `loopzero-release-channel` need it. Both were on 22.12.
 - `actions/stage-publish` explains an `ENEEDAUTH` from `npm stage publish`: it repeats the OIDC token exchange for that package and prints the HTTP status and message the registry answered, never the token, and the release summary lists the package as failed (getloopscale/loopzero-gateways#16).
 - `actions/stage-publish` also treats `409 Cannot stage previously published version` as a version an earlier run already staged, so a rerun goes on to the next package instead of stopping (getloopscale/loopzero-gateways#16).
 - Workflows and actions are referenced as `getloopscale/shared-workflows`, and the two packages are published without an npm scope, as `loopzero-dep-check` and `loopzero-release-channel`, starting again at `0.1.0`. Callers must update every `uses:` line, and the `dep-check-version` default is now `0.1.0`.
