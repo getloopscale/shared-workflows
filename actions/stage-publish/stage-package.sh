@@ -119,9 +119,11 @@ fi
 echo "${output}"
 # A rerun after a partial failure meets the versions the first run staged. The registry refuses
 # them because a staged version takes the same slot as a published one; that is not a failure.
-# Matched on the registry's exact E409 text (seen 2026-12-11), so no other error that happens to
-# mention staging can pass as this one.
-if echo "${output}" | grep -q 'Cannot publish over previously staged version'; then
+# Matched on the registry's exact E409 texts, so no other error that happens to mention staging can
+# pass as this one. The first was seen 2026-12-11. The second, seen 2026-12-15, names a version that
+# is staged and not yet approved: `npm view` above found no published one, so only a staged version
+# can hold that slot.
+if echo "${output}" | grep -qE 'Cannot publish over previously staged version|Cannot stage previously published version'; then
   echo "::warning::${name}@${version} was already staged by an earlier run"
   summary_row "${name}" "${version}" "already staged"
   exit 0

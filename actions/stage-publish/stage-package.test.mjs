@@ -26,6 +26,7 @@ if [ "$1" = stage ] && [ "$2" = publish ]; then
     ok) echo "+ staged"; exit 0 ;;
     eneedauth) echo "npm error code ENEEDAUTH"; echo "npm error need auth This command requires you to be logged in"; exit 1 ;;
     e409) echo "npm error 409 Conflict - Cannot publish over previously staged version"; exit 1 ;;
+    e409-stage) echo 'npm error 409 Conflict - POST https://registry.npmjs.org/-/stage/package/pkg-a - Cannot stage previously published version "1.2.0".'; exit 1 ;;
     *) echo "npm error 403 Forbidden - staged publishing is not allowed for this trusted publisher"; exit 1 ;;
   esac
 fi
@@ -124,6 +125,12 @@ test("refuses a stable version equal to the one latest points at", () => {
 
 test("treats a version an earlier run staged as done", () => {
   const result = stage({ name: "pkg-a", version: "1.2.0" }, { FAKE_STAGE: "e409" });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.summary, /already staged/);
+});
+
+test("treats the registry's second wording for a version an earlier run staged as done", () => {
+  const result = stage({ name: "pkg-a", version: "1.2.0" }, { FAKE_STAGE: "e409-stage" });
   assert.equal(result.status, 0, result.output);
   assert.match(result.summary, /already staged/);
 });
