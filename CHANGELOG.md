@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `github-release.yml` takes `app-id` and `app-private-key`, so it can tag a version set by an older commit. With the job token GitHub answered 403 when the workflow files had changed since that commit, and no release of the repository was created.
 - The setup action puts the node-gyp bundled with npm on PATH, so a dependency that compiles at install (better-sqlite3, node-pty) no longer stops it with `node-gyp: not found` (getloopscale/loopzero-sdk run 48850519440).
 - The setup action finds npm's node-gyp on Windows runners too, where npm sits beside `node.exe` and the Linux path is empty, and gives it a `.cmd` shim for cmd and PowerShell (getloopscale/loopzero run 48962371092).
 
