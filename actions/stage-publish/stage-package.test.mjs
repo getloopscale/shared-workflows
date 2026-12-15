@@ -30,6 +30,15 @@ if [ "$1" = stage ] && [ "$2" = publish ]; then
     *) echo "npm error 403 Forbidden - staged publishing is not allowed for this trusted publisher"; exit 1 ;;
   esac
 fi
+if [ "$1" = publish ]; then
+  echo "$*" >> "$FAKE_LOG"
+  case "\${FAKE_PUBLISH:-ok}" in
+    ok) echo "+ published"; exit 0 ;;
+    eneedauth) echo "npm error code ENEEDAUTH"; exit 1 ;;
+    staged) echo "npm error 409 Conflict - Cannot publish over previously staged version"; exit 1 ;;
+    *) echo "npm error 403 Forbidden"; exit 1 ;;
+  esac
+fi
 echo "unexpected npm call: $*" >&2
 exit 2
 `;
@@ -189,6 +198,44 @@ test("says so when the job has no OIDC token to exchange", () => {
   );
   assert.match(result.output, /no OIDC token request in this job/);
   assert.deepEqual(result.curlCalls, []);
+});
+
+test("publishes directly in publish mode, with provenance, and never stages", () => {
+  const result = stage(
+    { name: "pkg-a", version: "1.2.0" },
+    { RELEASE_MODE: "publish", FAKE_CURRENT: "1.1.0" },
+  );
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.calls.length, 1);
+  assert.match(result.calls[0], /^publish .*--provenance --access public --tag latest$/);
+  assert.match(result.output, /^published pkg-a@1\.2\.0$/m);
+  assert.match(result.summary, /`pkg-a` \| 1\.2\.0 \| published on latest/);
+});
+
+test("fails in publish mode when the version waits for an approval, because nobody can install it", () => {
+  const result = stage(
+    { name: "pkg-a", version: "1.2.0" },
+    { RELEASE_MODE: "publish", FAKE_PUBLISH: "staged" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.output, /npm stage approve/);
+  assert.match(result.summary, /failed/);
+});
+
+test("explains ENEEDAUTH in publish mode too", () => {
+  const result = stage(
+    { name: "pkg-a", version: "1.2.0" },
+    { RELEASE_MODE: "publish", FAKE_PUBLISH: "eneedauth", ACTIONS_ID_TOKEN_REQUEST_URL: "" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.output, /no OIDC token request in this job/);
+});
+
+test("refuses a mode it does not know before packing", () => {
+  const result = stage({ name: "pkg-a", version: "1.2.0" }, { RELEASE_MODE: "pubish" });
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.calls, []);
+  assert.match(result.output, /RELEASE_MODE must be stage or publish/);
 });
 
 test("leaves a private package alone", () => {

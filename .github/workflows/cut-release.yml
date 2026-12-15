@@ -32,9 +32,10 @@ name: Cut release
 #   4. Waits for every workflow in `required-workflows` to finish its push run on `develop` for
 #      that commit. When one did not succeed, it stops, names the run, and leaves `main` alone.
 #   5. Fast-forwards `main` to the commit, which starts the repository's release.yml and its
-#      stage. It then waits for that run and writes the `npm stage approve` lines to the summary.
+#      upload to npm. It then waits for that run and writes what it published to the summary, or the
+#      `npm stage approve` lines when that release.yml stages.
 #
-# The npm approval stays a human step: nothing here holds an npm credential.
+# Nothing here holds an npm credential.
 
 on:
   workflow_call:
@@ -311,14 +312,14 @@ jobs:
           echo "main now points at ${SHA}"
 
   report:
-    name: Wait for the stage and report
+    name: Wait for the release and report
     needs: [version, promote]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       actions: read # find the release run and read its log
     steps:
-      - name: Stage ids
+      - name: What reached npm
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.version.outputs.sha }}
@@ -352,23 +353,30 @@ jobs:
           done
           conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq .conclusion)"
           # The stage step prints `+ name@version (staged with id <uuid>)` for each version.
-          approvals="$(gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --log \
+          log="$(gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --log)"
+          approvals="$(printf '%s\n' "${log}" \
             | grep -oE '\+ [^ ]+@[^ ]+ \(staged with id [0-9a-f-]+\)' \
             | sed -E 's/^\+ ([^ ]+) \(staged with id ([0-9a-f-]+)\)$/npm stage approve \2   # \1/' \
             | sort -u || true)"
+          # In publish mode it prints `published name@version`.
+          published="$(printf '%s\n' "${log}" | grep -oE 'Z published [^ ]+@[0-9][^ ]*$' | sed 's/^Z published //' | sort -u || true)"
           {
             echo
-            if [ -n "${approvals}" ]; then
+            if [ -n "${published}" ]; then
+              echo "Published on npm:"
+              echo
+              printf '%s\n' "${published}" | sed 's/^/- /'
+            elif [ -n "${approvals}" ]; then
               echo "Approve each staged version with a second factor:"
               echo
               echo '```'
               printf '%s\n' "${approvals}"
               echo '```'
             else
-              echo "The release run printed no stage id. Read its log, or run \`npm stage list <package>\`."
+              echo "The release run reported no version. Read its log, or run \`npm stage list <package>\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' "${approvals}"
+          printf '%s\n' "${published}" "${approvals}"
           if [ "${conclusion}" != "success" ]; then
             echo "::error::the release run ended ${conclusion}: ${url}"
             exit 1
