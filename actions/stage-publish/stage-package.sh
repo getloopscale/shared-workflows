@@ -17,6 +17,40 @@ summary_row() {
   printf '| %s | %s | %s |\n' "\`$1\`" "$2" "$3" >> "${SUMMARY_FILE}"
 }
 
+# npm answers ENEEDAUTH whenever the OIDC token exchange fails, and drops what the registry said.
+# This repeats the exchange and prints the registry's status and message, never the token it may
+# hand back, so a trust that does not match shows its reason in the log.
+oidc_diagnosis() {
+  if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+    echo "::error::no OIDC token request in this job; the calling workflow needs 'id-token: write'"
+    return 0
+  fi
+  local jwt encoded body status
+  jwt="$(curl -sS -m 20 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+    "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org" |
+    node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { try { process.stdout.write(JSON.parse(s).value ?? "") } catch { process.stdout.write("") } })')"
+  if [ -z "${jwt}" ]; then
+    echo "::error::GitHub handed this job no OIDC token for the npm audience"
+    return 0
+  fi
+  encoded="$(node -p 'encodeURIComponent(process.argv[1])' "$1")"
+  body="$(mktemp)"
+  status="$(curl -sS -m 20 -X POST -H "Authorization: Bearer ${jwt}" -o "${body}" -w '%{http_code}' \
+    "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${encoded}" || true)"
+  local said
+  said="$(node -e '
+    const fs = require("node:fs");
+    let text = fs.readFileSync(process.argv[1], "utf8");
+    try {
+      const parsed = JSON.parse(text);
+      text = parsed.token !== undefined ? "a token" : (parsed.message ?? parsed.error ?? text);
+    } catch {}
+    process.stdout.write(String(text).slice(0, 500));
+  ' "${body}")"
+  rm -f "${body}"
+  echo "::error::OIDC token exchange for $1 answered HTTP ${status}: ${said}"
+}
+
 manifest_field() {
   node -e 'const p = require("./package.json"); const v = p[process.argv[1]]; process.stdout.write(v === undefined ? "" : String(v));' "$1"
 }
@@ -92,5 +126,9 @@ if echo "${output}" | grep -q 'Cannot publish over previously staged version'; t
   summary_row "${name}" "${version}" "already staged"
   exit 0
 fi
+if echo "${output}" | grep -q 'ENEEDAUTH'; then
+  oidc_diagnosis "${name}"
+fi
+summary_row "${name}" "${version}" "failed"
 echo "::error::staging ${name}@${version} failed; the output is above"
 exit 1
