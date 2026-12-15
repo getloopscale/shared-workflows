@@ -1,12 +1,12 @@
 name: 'Stage publish'
 description: >-
-  Stages every public package whose version is not on npm yet, in dependency order, over OIDC with
-  provenance. Nothing becomes installable until a maintainer approves it with `npm stage approve`.
+  Stages or publishes every public package whose version is not on npm yet, in dependency order,
+  over OIDC with provenance.
 
-# Staged publishing is how these repositories keep a person's second factor on every release while
-# the build and the upload run in CI: `npm stage publish` needs no 2FA, `npm stage approve` does.
-# The trusted publisher on each package is created with `--allow-stage-publish` and without
-# `--allow-publish`, so this workflow can stage and cannot publish.
+# In `stage` mode a person's second factor is on every release: `npm stage publish` needs no 2FA,
+# `npm stage approve` does, and nothing is installable before it. In `publish` mode the version is
+# public at once. The trusted publisher of each package decides what this workflow may do: it
+# publishes only when it was created with `--allow-publish`. Neither mode uses a stored token.
 #
 # Expects the caller to have checked out, installed and built the repository, and to have run
 # `actions/npm-oidc` with an npm that has `npm stage` (11.15 or later).
@@ -16,14 +16,19 @@ inputs:
     description: 'Repository root.'
     required: false
     default: '.'
+  mode:
+    description: 'stage, for a maintainer to approve each version, or publish.'
+    required: false
+    default: 'stage'
 
 runs:
   using: composite
   steps:
-    - name: Stage the packages that are not on npm yet
+    - name: Release the packages that are not on npm yet
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
+        RELEASE_MODE: ${{ inputs.mode }}
         STAGE_SCRIPT: ${{ github.action_path }}/stage-package.sh
         PACK_DIR: ${{ runner.temp }}/stage-packs
         SUMMARY_FILE: ${{ runner.temp }}/stage-summary.md
@@ -43,14 +48,18 @@ runs:
           bash "${STAGE_SCRIPT}"
         fi
         {
-          echo "## Release staged on npm"
-          echo
-          echo "Nothing below is installable until it is approved. Approve with your second factor:"
-          echo
-          echo '```'
-          echo 'npm stage list <package>        # the stage id of each version'
-          echo 'npm stage approve <stage-id>'
-          echo '```'
+          if [ "${RELEASE_MODE}" = "publish" ]; then
+            echo "## Release published on npm"
+          else
+            echo "## Release staged on npm"
+            echo
+            echo "Nothing below is installable until it is approved. Approve with your second factor:"
+            echo
+            echo '```'
+            echo 'npm stage list <package>        # the stage id of each version'
+            echo 'npm stage approve <stage-id>'
+            echo '```'
+          fi
           echo
           echo "| package | version | result |"
           echo "| --- | --- | --- |"

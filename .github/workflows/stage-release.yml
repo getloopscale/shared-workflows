@@ -20,9 +20,16 @@ name: Stage release
 # passed on this exact SHA. What it does run is what the gate does not produce: the build whose
 # output is packed, and the upload.
 #
-# The upload is a STAGE, not a publish. Each version waits on npm until a maintainer approves it
-# with `npm stage approve` and a second factor, which is the approval every release of these
-# packages has needed since the first one.
+# By default the upload is a STAGE: each version waits on npm until a maintainer approves it with
+# `npm stage approve` and a second factor. With `mode: publish` the version is public at once, with
+# no step for a person. That mode needs, for each package, a trusted publisher that allows it and is
+# tied to the environment:
+#
+#   npm trust github <package> --repo getloopscale/<repo> --file release.yml --env npm --allow-publish
+#
+# and, in the repository, an `npm` environment that only `main` can deploy to. npm checks the name
+# of the workflow file and not the branch, so without the environment any branch with its own
+# release.yml could publish.
 
 on:
   workflow_call:
@@ -41,6 +48,11 @@ on:
         type: string
         required: false
         default: 'pnpm'
+      mode:
+        description: 'stage (the default), for a maintainer to approve each version, or publish.'
+        type: string
+        required: false
+        default: 'stage'
 
 permissions: {}
 
@@ -48,6 +60,7 @@ jobs:
   stage:
     name: Stage release
     runs-on: ubuntu-latest
+    environment: ${{ inputs.mode == 'publish' && 'npm' || '' }}
     timeout-minutes: 30
     # Never cancelled: a run stopped halfway leaves some versions staged and others not. A second
     # release queues behind the first.
@@ -88,3 +101,5 @@ jobs:
           version: '11.21.3'
 
       - uses: getloopscale/shared-workflows/actions/stage-publish@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        with:
+          mode: ${{ inputs.mode }}

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Stages the package in the current directory on npm, unless its version is already there.
+# Releases the package in the current directory to npm, unless its version is already there.
 #
 # Run once per package, in dependency order: by `pnpm -r --workspace-concurrency=1 exec` in a
-# pnpm workspace, or directly at the root of a single-package repository. It never publishes:
-# `npm stage publish` leaves the version on the registry where nobody can install it until a
-# maintainer runs `npm stage approve` with their second factor.
+# pnpm workspace, or directly at the root of a single-package repository.
 #
 # Environment:
+#   RELEASE_MODE    "stage" (the default) leaves the version on the registry where nobody can
+#                   install it until a maintainer runs `npm stage approve` with a second factor;
+#                   "publish" makes it public at once, and needs a trusted publisher created with
+#                   `--allow-publish`
 #   PACK_DIR        where tarballs go (created if missing)
 #   SUMMARY_FILE    a file each staged or skipped package is appended to, as a markdown row
 #   RELEASE_CHANNEL the dist-tag for a stable version ("latest" unless the root says otherwise)
@@ -54,6 +56,15 @@ oidc_diagnosis() {
 manifest_field() {
   node -e 'const p = require("./package.json"); const v = p[process.argv[1]]; process.stdout.write(v === undefined ? "" : String(v));' "$1"
 }
+
+mode="${RELEASE_MODE:-stage}"
+case "${mode}" in
+  stage | publish) ;;
+  *)
+    echo "::error::RELEASE_MODE must be stage or publish, not '${mode}'"
+    exit 1
+    ;;
+esac
 
 name="$(manifest_field name)"
 version="$(manifest_field version)"
@@ -107,6 +118,27 @@ if [ -f "$(git rev-parse --show-toplevel)/pnpm-workspace.yaml" ] || [ -f pnpm-lo
   tarball="$(pnpm pack --pack-destination "${PACK_DIR}" | tail -n 1)"
 else
   tarball="${PACK_DIR}/$(npm pack --pack-destination "${PACK_DIR}" | tail -n 1)"
+fi
+
+if [ "${mode}" = "publish" ]; then
+  echo "publish ${name}@${version} on '${tag}' from ${tarball}"
+  if output="$(npm publish "${tarball}" --provenance --access public --tag "${tag}" 2>&1)"; then
+    echo "${output}" | tail -n 5
+    # cut-release.yml reads this line to say what a release made public.
+    echo "published ${name}@${version}"
+    summary_row "${name}" "${version}" "published on ${tag}"
+    exit 0
+  fi
+  echo "${output}"
+  if echo "${output}" | grep -q 'previously staged version'; then
+    echo "::error::${name}@${version} waits for an approval from an earlier stage; run 'npm stage approve' or 'npm stage reject' on it"
+  fi
+  if echo "${output}" | grep -q 'ENEEDAUTH'; then
+    oidc_diagnosis "${name}"
+  fi
+  summary_row "${name}" "${version}" "failed"
+  echo "::error::publishing ${name}@${version} failed; the output is above"
+  exit 1
 fi
 
 echo "stage   ${name}@${version} on '${tag}' from ${tarball}"
