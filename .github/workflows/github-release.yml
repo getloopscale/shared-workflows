@@ -1,0 +1,53 @@
+name: GitHub release
+
+# Publishes a GitHub Release for every version of the repository that is installable from npm and
+# has none yet. Each LoopZero repository calls it from its own `.github/workflows/github-release.yml`:
+#
+#   on:
+#     push:
+#       branches: [main]
+#     schedule:
+#       - cron: '*/30 * * * *'
+#     workflow_dispatch:
+#   permissions: {}
+#   jobs:
+#     release:
+#       uses: getloopscale/shared-workflows/.github/workflows/github-release.yml@v1
+#       permissions:
+#         contents: write
+#
+# A version is staged by stage-release.yml and becomes installable only when a maintainer runs
+# `npm stage approve`, which no workflow sees happen. So this one runs on a schedule and acts only
+# once npm answers with the version: a release never announces a version nobody can install, and a
+# run that finds nothing new changes nothing. The release is the public record of the version, and
+# GitHub's `release` webhook is how products such as LoopGTM hear about it.
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: github-release-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the tag and the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # the commit that set each version is looked up in the history
+          persist-credentials: false
+
+      - uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        with:
+          install: 'false'
+
+      - uses: getloopscale/shared-workflows/actions/github-release@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}

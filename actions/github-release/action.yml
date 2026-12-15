@@ -1,0 +1,42 @@
+name: 'GitHub release'
+description: >-
+  Publishes the GitHub Release of every public package whose version is installable from npm and
+  has no release yet: tag `<name>@<version>` on the commit that set the version, notes from the
+  package's CHANGELOG.md. A version still staged on npm waits for the next run.
+
+# Expects the caller to have checked out the repository with its whole history (`fetch-depth: 0`,
+# the commit that set each version is looked up in it) and to have Node and, in a pnpm workspace,
+# pnpm on PATH. GH_TOKEN must be able to write contents.
+
+inputs:
+  working-directory:
+    description: 'Repository root.'
+    required: false
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - name: Publish the releases of the versions now on npm
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RELEASE_SCRIPT: ${{ github.action_path }}/github-release.sh
+        SUMMARY_FILE: ${{ runner.temp }}/github-release-summary.md
+      run: |
+        set -euo pipefail
+        : > "${SUMMARY_FILE}"
+        if [ -f pnpm-workspace.yaml ]; then
+          pnpm -r --workspace-concurrency=1 exec bash "${RELEASE_SCRIPT}"
+        else
+          bash "${RELEASE_SCRIPT}"
+        fi
+        if [ -s "${SUMMARY_FILE}" ]; then
+          {
+            echo "## GitHub releases"
+            echo
+            echo "| package | version | result |"
+            echo "| --- | --- | --- |"
+            cat "${SUMMARY_FILE}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+        fi
