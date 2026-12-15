@@ -4,7 +4,7 @@
   "description": "Guards the boundary between a prerelease channel and `latest`: the channel a repository declares and the state changesets is actually in must agree, so an accidental `pre exit` cannot publish a stable version in silence.",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "bin": {
     "release-channel": "./index.mjs"

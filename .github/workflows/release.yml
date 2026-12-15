@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
         with:
           # No `cache:` input, so setup-node restores nothing a pull request could have written.
-          node-version: '22.12'
+          node-version: '22.19'
 
       - name: Install
         working-directory: packages/dep-check
@@ -118,7 +118,7 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: '22.12'
+          node-version: '22.19'
           # NO `registry-url`. It looks harmless and is not: setup-node writes an npmrc declaring
           # `_authToken=${NODE_AUTH_TOKEN}` UNCONDITIONALLY, then exports that variable only if the
           # caller supplied one — which, under OIDC, nobody does. The job would publish with a
@@ -260,7 +260,7 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: '22.12'
+          node-version: '22.19'
 
       - name: Install
         working-directory: packages/release-channel
@@ -306,7 +306,7 @@ jobs:
       # that names NODE_AUTH_TOKEN, and npm prefers a token over OIDC.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: '22.12'
+          node-version: '22.19'
 
       # `npm stage` arrived in npm 11.15. The local copies of the actions are used so a release
       # of this repository does not depend on where `v1` points.

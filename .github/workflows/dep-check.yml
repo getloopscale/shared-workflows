@@ -24,7 +24,7 @@ on:
         default: '10.34.1'
       node-version:
         type: string
-        default: '22.12'
+        default: '22.19'
       dep-check-version:
         description: |
           The loopzero-dep-check version this gate runs. Pinned by default and on purpose: the
