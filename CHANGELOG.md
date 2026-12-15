@@ -11,7 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `actions/stage-publish` explains an `ENEEDAUTH` from `npm stage publish`: it repeats the OIDC token exchange for that package and prints the HTTP status and message the registry answered, never the token, and the release summary lists the package as failed (getloopscale/loopzero-gateways#16).
-- `stage-release.yml` takes its actions from the `v1.1` tag, the first that carries that diagnosis; a caller moves to it with `stage-release.yml@v1.1` (getloopscale/loopzero-gateways#16).
 - Workflows and actions are referenced as `getloopscale/shared-workflows`, and the two packages are published without an npm scope, as `loopzero-dep-check` and `loopzero-release-channel`, starting again at `0.1.0`. Callers must update every `uses:` line, and the `dep-check-version` default is now `0.1.0`.
 - `loopzero-dep-check` treats a package as first-party by its name alone: `loopzero`, `create-loopzero`, `loopclaw`, or any `loopzero-<part>`. A scoped name such as `@getloopscale/loopzero-sdk` is no longer a sibling. `audit` and `consumers` discover packages with a registry search for `loopzero`, read every result page, and fail with an error when the search returns no `loopzero-<part>` package instead of reporting that nothing depends on the package.
 

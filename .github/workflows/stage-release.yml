@@ -7,7 +7,7 @@ name: Stage release
 #       branches: [main]
 #   jobs:
 #     release:
-#       uses: getloopscale/shared-workflows/.github/workflows/stage-release.yml@v1.1
+#       uses: getloopscale/shared-workflows/.github/workflows/stage-release.yml@v1
 #       permissions:
 #         contents: read
 #         actions: read
@@ -63,12 +63,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: getloopscale/shared-workflows/actions/commit-verified@v1.1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+      - uses: getloopscale/shared-workflows/actions/commit-verified@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
         with:
           workflows: ${{ inputs.required-workflows }}
 
       - if: inputs.package-manager == 'pnpm'
-        uses: getloopscale/shared-workflows/actions/setup@v1.1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+        uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
 
       - if: inputs.package-manager == 'npm'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -83,8 +83,8 @@ jobs:
           BUILD_COMMAND: ${{ inputs.build-command }}
         run: bash -c "${BUILD_COMMAND}"
 
-      - uses: getloopscale/shared-workflows/actions/npm-oidc@v1.1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+      - uses: getloopscale/shared-workflows/actions/npm-oidc@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
         with:
           version: '11.21.3'
 
-      - uses: getloopscale/shared-workflows/actions/stage-publish@v1.1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+      - uses: getloopscale/shared-workflows/actions/stage-publish@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
