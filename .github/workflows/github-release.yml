@@ -15,15 +15,34 @@ name: GitHub release
 #       uses: getloopscale/shared-workflows/.github/workflows/github-release.yml@v1
 #       permissions:
 #         contents: write
+#       with:
+#         app-id: ${{ vars.LOOPZERO_BOT_APP_ID }}
+#       secrets:
+#         app-private-key: ${{ secrets.LOOPZERO_BOT_PRIVATE_KEY }}
 #
-# A version is staged by stage-release.yml and becomes installable only when a maintainer runs
-# `npm stage approve`, which no workflow sees happen. So this one runs on a schedule and acts only
+# The app is needed because each release tags the commit that set its version. GitHub answers 403
+# to a tag on a commit whose workflow files differ from the default branch unless the token may
+# write workflows, and the job's own token never may. Without an app the job's token is used, which
+# is enough only while the workflow files have not changed since that commit.
+#
+# npm serves a version some time after stage-release.yml publishes it, or, when it only stages,
+# after a maintainer runs `npm stage approve`. So this one runs on a schedule and acts only
 # once npm answers with the version: a release never announces a version nobody can install, and a
 # run that finds nothing new changes nothing. The release is the public record of the version, and
 # GitHub's `release` webhook is how products such as LoopGTM hear about it.
 
 on:
   workflow_call:
+    inputs:
+      app-id:
+        description: 'Id of a GitHub App that may write contents and workflows. Empty uses the job token.'
+        type: string
+        required: false
+        default: ''
+    secrets:
+      app-private-key:
+        description: 'Private key of the GitHub App named by app-id.'
+        required: false
 
 permissions: {}
 
@@ -48,6 +67,18 @@ jobs:
         with:
           install: 'false'
 
+      - name: Token that may tag an older commit
+        id: app-token
+        if: inputs.app-id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
       - uses: getloopscale/shared-workflows/actions/github-release@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
