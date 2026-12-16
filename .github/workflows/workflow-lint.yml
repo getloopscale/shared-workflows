@@ -32,10 +32,18 @@ name: Workflow Lint
 on:
   workflow_call:
     inputs:
-      actionlint-image:
-        description: 'Pinned actionlint image, by digest. A tag would be a mutable pointer to a linter that runs with the repository checked out.'
+      actionlint-version:
+        description: 'actionlint release to run, downloaded from GitHub Releases.'
         type: string
-        default: 'rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667'
+        default: '1.7.12'
+      actionlint-sha256:
+        description: 'SHA-256 of actionlint_<version>_linux_amd64.tar.gz. Change it with actionlint-version: the download is refused when the two do not match.'
+        type: string
+        default: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+      actionlint-image:
+        description: 'Deprecated. When set, runs this image with docker instead of the release binary. Pin it by digest.'
+        type: string
+        default: ''
       zizmor-version:
         description: 'Pinned zizmor version.'
         type: string
@@ -77,18 +85,41 @@ jobs:
 
       - name: actionlint
         if: steps.changes.outputs.lint == 'true'
-        # The pinned image carries its own shellcheck, so `run:` blocks are linted
-        # too — the same check that runs locally, with no toolchain to install.
-        # The image reaches the shell as an environment variable rather than being spliced
-        # in by the expression engine: a value carrying a shell metacharacter would run as
-        # code in a job that has the repository checked out.
+        # The release binary comes from GitHub Releases and is checked against a pinned SHA-256
+        # before it runs. It used to be a Docker Hub image, and an anonymous pull that Docker Hub
+        # refused (authentication error, then 429) failed this job and stopped a release cut
+        # (getloopscale/shared-workflows#23).
+        # actionlint lints `run:` blocks only when shellcheck is on PATH and skips them quietly
+        # otherwise, so a runner without it fails here instead of passing with less checked.
+        # The inputs reach the shell as environment variables rather than being spliced in by the
+        # expression engine: a value carrying a shell metacharacter would run as code in a job
+        # that has the repository checked out.
         env:
+          ACTIONLINT_VERSION: ${{ inputs.actionlint-version }}
+          ACTIONLINT_SHA256: ${{ inputs.actionlint-sha256 }}
           ACTIONLINT_IMAGE: ${{ inputs.actionlint-image }}
         run: |
-          docker run --rm \
-            -v "${GITHUB_WORKSPACE}:/repo" --workdir /repo \
-            "${ACTIONLINT_IMAGE}" \
-            -color
+          set -euo pipefail
+          if [ -n "${ACTIONLINT_IMAGE}" ]; then
+            docker run --rm \
+              -v "${GITHUB_WORKSPACE}:/repo" --workdir /repo \
+              "${ACTIONLINT_IMAGE}" \
+              -color
+            exit 0
+          fi
+          if ! command -v shellcheck >/dev/null; then
+            echo "::error::shellcheck is not on PATH, so actionlint would skip every run: block"
+            exit 1
+          fi
+          dir="${RUNNER_TEMP}/actionlint"
+          mkdir -p "$dir"
+          archive="$dir/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --output "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$dir" actionlint
+          "$dir/actionlint" -color
 
       - name: zizmor
         if: steps.changes.outputs.lint == 'true'
