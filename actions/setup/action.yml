@@ -24,6 +24,12 @@ inputs:
     description: 'Run the frozen install. Set false for a job that only needs the toolchain.'
     required: false
     default: 'true'
+  cache:
+    description: >-
+      Restore and save the pnpm store. Set false for a job that never installs: the save at the end
+      of the job fails when there is no store.
+    required: false
+    default: 'true'
   install-args:
     description: 'Extra arguments for the install, e.g. --ignore-scripts.'
     required: false
@@ -117,7 +123,7 @@ runs:
         # A passthrough was briefly added here (#54) on the strength of a grep that counted those
         # comments as uses; it served nobody and its documentation invited the harmful setting, so
         # it was removed. If a non-OIDC consumer ever needs it, add it back WITH this warning.
-        cache: pnpm
+        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
         # The cache key must change when the package manager does. setup-node keys the pnpm store on
         # the lockfile alone, so a pnpm 9 -> 10 bump leaves the key identical and the job restores a
         # store the new pnpm reads as inconsistent — `ERR_PNPM_MISSING_PACKAGE_INDEX_FILE`, on a

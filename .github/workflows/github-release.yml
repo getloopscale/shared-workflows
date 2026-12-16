@@ -67,6 +67,7 @@ jobs:
         uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
         with:
           install: 'false'
+          cache: 'false'
 
       # A repository that uses npm names no pnpm version, which the setup action needs.
       - if: hashFiles('pnpm-workspace.yaml') == ''
