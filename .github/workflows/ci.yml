@@ -243,6 +243,23 @@ jobs:
           echo "declared=${declared} actual=${actual}"
           test "${declared}" = "${actual}"
 
+  # Its verdict comes after the last step: setup-node saves the store when the job ends, and that
+  # failed github-release.yml on getloopscale/loopzero-ui (run 49694731437), where nothing installs.
+  setup-action-no-install:
+    name: setup action in a job that never installs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/setup # zizmor: ignore[self-repository]
+        with:
+          working-directory: fixtures/pnpm-repo
+          install: 'false'
+          cache: 'false'
+      - run: pnpm --version
+
   stage-publish-action:
     name: stage-publish action
     runs-on: ubuntu-latest
