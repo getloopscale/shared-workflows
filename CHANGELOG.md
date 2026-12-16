@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `workflow-lint.yml` runs actionlint from its GitHub release binary, checked against a pinned SHA-256 (`actionlint-version` and `actionlint-sha256`, 1.7.12 by default), instead of pulling the Docker Hub image. An anonymous pull that Docker Hub refused failed the job and stopped a release cut. The job fails when shellcheck is not on PATH, since actionlint would otherwise skip every `run:` block (#23).
 - The workflows run on Node 22.19 by default, and `loopzero-dep-check` and `loopzero-release-channel` need it. Both were on 22.12.
 - `actions/stage-publish` explains an `ENEEDAUTH` from `npm stage publish`: it repeats the OIDC token exchange for that package and prints the HTTP status and message the registry answered, never the token, and the release summary lists the package as failed (getloopscale/loopzero-gateways#16).
 - `actions/stage-publish` also treats `409 Cannot stage previously published version` as a version an earlier run already staged, so a rerun goes on to the next package instead of stopping (getloopscale/loopzero-gateways#16).
@@ -75,6 +76,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still carries commits somebody must land, so a human decides; an empty one carries nothing.
 
 
+
+### Deprecated
+
+- The `actionlint-image` input of `workflow-lint.yml`. When set, the job still runs that image with docker (#23).
 
 ## [0.12.0] - 2026-09-08
 
