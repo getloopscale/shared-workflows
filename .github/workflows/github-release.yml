@@ -63,9 +63,16 @@ jobs:
           fetch-depth: 0 # the commit that set each version is looked up in the history
           persist-credentials: false
 
-      - uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
+      - if: hashFiles('pnpm-workspace.yaml') != ''
+        uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses] same tag as this workflow
         with:
           install: 'false'
+
+      # A repository that uses npm names no pnpm version, which the setup action needs.
+      - if: hashFiles('pnpm-workspace.yaml') == ''
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
 
       - name: Token that may tag an older commit
         id: app-token
