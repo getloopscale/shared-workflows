@@ -23,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `github-release.yml` and `actions/github-release`: publish a GitHub Release for every public package whose version is installable from npm and has none yet. The tag is `<name>@<version>` on the commit that set the version, and the notes are the version's section of the package's CHANGELOG.md, or a link to npm with a warning when that section is missing. A version still staged on npm waits, so callers run it on a schedule; a run that cannot tell whether a release exists fails instead of publishing twice. The release is what products such as LoopGTM read to announce a version.
 - `cut-release.yml`, a reusable workflow that cuts a release from one manual dispatch (#3). It versions the pending changesets on top of `workspace`, pushes the commit to `workspace` and `develop` with a GitHub App token so the develop runs start, waits for the required workflows to pass there, fast-forwards `main`, and lists the `npm stage approve` commands from the release run in the job summary. It refuses when `workspace` is not a fast-forward of `develop` or no changeset is pending, and leaves `main` alone when a develop run fails.
 - `renovate.yml`, a reusable workflow that runs self-hosted Renovate with the GitHub App token against the calling repository (#3). Commits carry the author of the `workspace` tip as author and committer, and `platformCommit` is off so GitHub never appears as the committer. The token can read the repository's Dependabot alerts, which Renovate needs to raise security updates.
-- `pypi-release.yml`, a reusable release for a repository that ships a Python package: it refuses a commit whose required workflows did not pass on `develop`, builds and checks the sdist and wheel, and uploads them to PyPI through trusted publishing once a reviewer approves the `pypi` environment.
 - `stage-release.yml`, a reusable release workflow for a push to `main`. It checks that the commit already passed the named workflows on `develop`, builds, and stages every public package whose version is not on npm yet, over OIDC with provenance and in dependency order. Nothing becomes installable until a maintainer runs `npm stage approve` with a second factor, and the suite is not run again.
 - `actions/commit-verified`: fails unless each named workflow has a successful push run on the same commit on `develop`.
 - `actions/stage-publish`: the staging step of `stage-release.yml`, tested against a fake npm in CI.
@@ -80,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 
 - The `actionlint-image` input of `workflow-lint.yml`. When set, the job still runs that image with docker (#23).
+
+### Removed
+
+- `actions/snapshot` and `pypi-release.yml`. No repository called either one, and a `uses:` line that names them now fails.
 
 ## [0.12.0] - 2026-09-08
 

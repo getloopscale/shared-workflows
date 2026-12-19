@@ -15,22 +15,9 @@ name: Preview releases
 # measured 2026-08-31, `loopzero-http` reached 2.0.0 in one repository while three packages in
 # another declared a range excluding it, and nothing found out until a release gate ran.
 #
-# Two mechanisms answer two different questions:
-#
-#   THIS workflow              a preview per commit, on pkg.pr.new's own registry, NEVER npm.
-#                              Costs nothing, burns no version, exists for iteration.
-#   actions/snapshot           a real npm publish under a non-`latest` dist-tag. Burns an
-#                              immutable npm version, permanently. For when the answer has to
-#                              come from registry.npmjs.org specifically.
-#
-# Reach for this one first.
-#
-# ## It is a reusable workflow, unlike actions/snapshot
-#
-# That difference is not stylistic. The snapshot publishes to npm, so it must run inside the
-# caller's job for the OIDC token to be minted by `release.yml` and match the trusted-publisher
-# connection. Nothing here talks to registry.npmjs.org, so there is no such constraint and the
-# caller gets one `uses:` line instead of a job it has to assemble.
+# This workflow publishes a preview per commit on pkg.pr.new's own registry, NEVER npm. It costs
+# nothing, burns no version and exists for iteration. Nothing here talks to registry.npmjs.org, so
+# the caller gets one `uses:` line instead of a job it has to assemble.
 #
 # Requires the `pkg-pr-new` GitHub App on the organisation — it is what posts the pull request
 # comment. Without it the publish still runs and no comment appears, which reads as the tool being
