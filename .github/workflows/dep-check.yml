@@ -49,6 +49,14 @@ on:
           not `test`.
         type: string
         default: ''
+      floor-shards:
+        description: |
+          How many runners split the floor leg's suite, each running `test-command` with
+          `--shard=<i>/<n>` appended (the flag vitest, jest and playwright share). 1 runs the
+          suite whole, as before. loopzero's suite took over 12 minutes on one runner at the floor,
+          so its pull requests were cancelled at the timeout; its own CI shards the same suite.
+        type: number
+        default: 1
       build-command:
         description: |
           The build the floor leg runs before the suite. Leave empty to derive it with
@@ -198,11 +206,36 @@ jobs:
             echo "::notice title=Install leg not run::Check A passed. The tarball install (D) was skipped on this event; green here is not evidence the artefact installs."
           fi
 
+  floor-shards:
+    name: split the floor suite
+    if: ${{ inputs.run-floor-check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      list: ${{ steps.split.outputs.list }}
+    steps:
+      - id: split
+        env:
+          SHARDS: ${{ inputs.floor-shards }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SHARDS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::floor-shards is '$SHARDS'; expected a whole number of 1 or more"
+            exit 1
+          fi
+          echo "list=[$(seq -s, 1 "$SHARDS")]" >> "$GITHUB_OUTPUT"
+
   floor:
-    name: suite at the bottom of every declared range
+    name: suite at the bottom of every declared range${{ inputs.floor-shards > 1 && format(' ({0}/{1})', matrix.shard, inputs.floor-shards) || '' }}
+    needs: floor-shards
     if: ${{ inputs.run-floor-check }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      # Every shard's verdict counts on its own; one red slice must not cancel the others.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.floor-shards.outputs.list) }}
     steps:
       - name: Checkout the repository under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -299,12 +332,17 @@ jobs:
         # of three is indistinguishable from not detecting it at all.
         env:
           CALLER_COMMAND: ${{ inputs.test-command }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.floor-shards }}
         run: |
           set -euo pipefail
           if [ -n "${CALLER_COMMAND}" ]; then
             cmd="${CALLER_COMMAND}"
           else
             cmd=$(npx --yes "loopzero-dep-check@${DEP_CHECK_VERSION}" run-command --root repo test)
+          fi
+          if [ "$SHARDS" -gt 1 ]; then
+            cmd="$cmd --shard=${SHARD}/${SHARDS}"
           fi
           echo "suite: $cmd"
           cd repo && $cmd
