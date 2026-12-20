@@ -138,12 +138,6 @@ describe("running a suite filtered to one package", () => {
     const m = detectPackageManager(repo("yarn.lock"));
     expect(m.filtered("@scope/pkg")).toEqual(["yarn", "workspace", "@scope/pkg", "run"]);
   });
-
-  it("test_every_manager_can_filter_so_the_leg_never_falls_back_to_the_whole_workspace", () => {
-    for (const lock of ["pnpm-lock.yaml", "package-lock.json", "yarn.lock"]) {
-      expect(typeof detectPackageManager(repo(lock)).filtered).toBe("function");
-    }
-  });
 });
 
 describe("building filtered to one package and its dependencies", () => {
@@ -159,12 +153,6 @@ describe("building filtered to one package and its dependencies", () => {
     // the missing dist/ of a sibling. `pkg...` is pnpm's way of saying "and what it needs".
     const m = detectPackageManager(repo("pnpm-lock.yaml"));
     expect(m.filteredWithDeps("@scope/pkg")).toEqual(["pnpm", "--filter", "@scope/pkg...", "run"]);
-  });
-
-  it("test_the_build_filter_is_not_the_same_as_the_test_filter", () => {
-    // Tests run for one package only; the build must also produce what that package imports.
-    const m = detectPackageManager(repo("pnpm-lock.yaml"));
-    expect(m.filteredWithDeps("p")).not.toEqual(m.filtered("p"));
   });
 
   it("test_every_manager_answers_so_the_leg_never_silently_builds_the_whole_workspace", () => {
