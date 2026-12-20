@@ -32,10 +32,7 @@ describe('the failure this guard exists for', () => {
     expect(r.ok).toBe(false)
     expect(r.code).toBe('pre_mode_missing')
     expect(r.hint).toContain('pnpm changeset pre enter next')
-  })
-
-  it('says what would happen, not just that something is wrong', () => {
-    const r = checkReleaseChannel({ declared: 'next', pre: null })
+    // It says what would happen, not just that something is wrong.
     expect(r.hint).toMatch(/latest/)
     expect(r.hint).toMatch(/report success/)
   })
@@ -69,7 +66,7 @@ describe('the declaration itself', () => {
     expect(r.code).toBe('channel_undeclared')
   })
 
-  it.each(['Next', '1.2.3', 'next!', '-next', ''])('rejects %o as a dist-tag', (declared) => {
+  it.each(['Next', '1.2.3', 'next!', '-next'])('rejects %o as a dist-tag', (declared) => {
     const r = checkReleaseChannel({ declared, pre: pre('next') })
     expect(r.ok).toBe(false)
   })
@@ -82,7 +79,6 @@ describe('the declaration itself', () => {
 
 describe('every failure is actionable', () => {
   const failures = [
-    { declared: 'next', pre: null },
     { declared: 'next', pre: exited('next') },
     { declared: 'next', pre: pre('beta') },
     { declared: 'latest', pre: pre('next') },

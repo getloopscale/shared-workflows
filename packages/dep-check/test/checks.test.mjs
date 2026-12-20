@@ -66,6 +66,7 @@ describe("ceilingDrift — check C: does the declared range still admit the publ
   it("test_is_silent_on_the_corrected_ranges", () => {
     expect(ceilingDrift({ range: ">=4.0.1 <5", latest: "4.57.0" })).toBeNull();
     expect(ceilingDrift({ range: ">=11.0.0 <12", latest: "11.1.0" })).toBeNull();
+    expect(ceilingDrift({ range: ">=4.0.0", latest: "4.59.0" })).toBeNull();
   });
 
   it("test_counts_a_zero_x_minor_as_a_major_because_semver_says_it_is_one", () => {
@@ -220,10 +221,13 @@ describe("ceilingDrift — a range ahead of the registry is not a range behind i
   // It did say something, and it said the opposite: `0 majors behind`, for a range that is ahead.
   // The measurement was right and the label described its mirror image.
 
-  it("test_reports_a_range_the_registry_cannot_satisfy_yet_as_ahead", () => {
+  it("test_reports_a_range_the_registry_cannot_satisfy_yet_as_ahead_with_no_majors_behind_count", () => {
     const drift = ceilingDrift({ range: ">=4.60.0", latest: "4.59.0" });
     expect(drift).toBeTruthy();
     expect(drift.direction).toBe("ahead");
+    // `0 majors behind` on a range that is ahead is the label that made this worth fixing:
+    // a reader scanning the column sees a number that says "up to date, roughly".
+    expect(drift.majorsBehind).toBeUndefined();
   });
 
   it("test_still_reports_an_ordinary_stale_range_as_behind", () => {
@@ -232,16 +236,6 @@ describe("ceilingDrift — a range ahead of the registry is not a range behind i
     expect(drift.majorsBehind).toBe(1);
   });
 
-  it("test_says_nothing_when_the_range_admits_latest", () => {
-    expect(ceilingDrift({ range: ">=4.0.0", latest: "4.59.0" })).toBeNull();
-  });
-
-  it("test_an_ahead_range_does_not_claim_a_majors_behind_count", () => {
-    // `0 majors behind` on a range that is ahead is the label that made this worth fixing:
-    // a reader scanning the column sees a number that says "up to date, roughly".
-    const drift = ceilingDrift({ range: ">=4.60.0", latest: "4.59.0" });
-    expect(drift.majorsBehind).toBeUndefined();
-  });
 });
 
 describe("unpublishedSiblings — what check D cannot get from the registry yet", () => {
@@ -362,16 +356,14 @@ describe("unpublishedSiblings — what check D cannot get from the registry yet"
 describe("sharedFloor — the floor a workspace can actually install", () => {
   const published = ["0.1.0", "0.1.1", "0.2.0"];
 
-  it("test_returns_the_lowest_version_every_declared_range_admits", () => {
+  it("test_returns_the_lowest_version_every_declared_range_admits_never_below_one_of_them", () => {
     // Two packages in one workspace, two different ranges for the same sibling. The
     // override is a single global value, so the only honest floor is one BOTH accept.
-    expect(sharedFloor([">=0.1.1 <0.3", "^0.2.0"], published)).toBe("0.2.0");
-  });
-
-  it("test_never_pins_below_a_declared_range_just_because_a_sibling_allows_it", () => {
+    //
     // The defect this replaced: taking the lowest INDIVIDUAL floor pinned 0.1.1 —
     // outside `^0.2.0` — and ran the suite on a combination no installer would resolve.
     // The red it produced was about the gate, not about the packages.
+    expect(sharedFloor([">=0.1.1 <0.3", "^0.2.0"], published)).toBe("0.2.0");
     expect(sharedFloor([">=0.1.1 <0.3", "^0.2.0"], published)).not.toBe("0.1.1");
   });
 
@@ -620,6 +612,8 @@ describe("peerInstallSpecs — what check D may ask the registry for alongside t
   it("test_asks_for_latest_when_the_registry_can_answer", () => {
     const refs = [{ dep: "loopzero-sdk", field: "peerDependencies", range: ">=4.0.0" }];
     expect(peerInstallSpecs({ references: refs, localSiblings: [] })).toEqual(["loopzero-sdk@latest"]);
+    const caret = [{ field: "peerDependencies", dep: "loopzero", range: "^0.64.0" }];
+    expect(peerInstallSpecs({ references: caret, localSiblings: [] })).toEqual(["loopzero@latest"]);
   });
 
   it("test_does_not_ask_for_a_sibling_the_packed_tarball_already_supplies", () => {
@@ -638,11 +632,6 @@ describe("peerInstallSpecs — what check D may ask the registry for alongside t
     expect(peerInstallSpecs({ references: refs, localSiblings: [], latest })).toEqual([
       "loopzero-sdk@4.63.4-next.0",
     ]);
-  });
-
-  it("keeps `latest` for a stable range, which is the question that line asks", () => {
-    const refs = [{ field: "peerDependencies", dep: "loopzero", range: "^0.64.0" }];
-    expect(peerInstallSpecs({ references: refs, localSiblings: [] })).toEqual(["loopzero@latest"]);
   });
 
   it("falls back to `latest` rather than throwing on an unparseable range", () => {

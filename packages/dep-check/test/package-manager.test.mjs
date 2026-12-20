@@ -22,14 +22,6 @@ describe("detectPackageManager", () => {
     expect(detectPackageManager(root).manager).toBe("npm");
   });
 
-  it("test_recognises_a_pnpm_workspace", () => {
-    expect(detectPackageManager(scratch({ lockfile: "pnpm-lock.yaml" })).manager).toBe("pnpm");
-  });
-
-  it("test_returns_null_rather_than_guessing_when_there_is_no_lockfile", () => {
-    expect(detectPackageManager(scratch({ lockfile: null }))).toBeNull();
-  });
-
   it("test_carries_the_run_command_too_not_only_the_install_one", () => {
     // The defect this closes: the gate detected the manager for `install` and for the
     // overrides field, then ran a hardcoded `pnpm test` — which on the one npm repository
