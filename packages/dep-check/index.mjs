@@ -21,8 +21,8 @@
  * none of the other three mean anything either.
  */
 import { parseArgs } from "node:util";
-import { ceilingDrift, consumersLeftBehind, floorsInOwnWorkspace, groupUntestedFloors, installedDrift, isSibling, peerInstallSpecs, pinnableSiblings, rangeFloor, sharedFloor, unpublishedSiblings, unpublishedWorkspaceVersions, untestedFloors } from "./src/checks.mjs";
-import { findPublishablePackages, resolveInstalledVersion, siblingReferences } from "./src/ecosystem.mjs";
+import { ceilingDrift, consumersLeftBehind, floorWithInstalledDependents, floorsInOwnWorkspace, groupUntestedFloors, installedDrift, isSibling, peerInstallSpecs, pinnableSiblings, rangeFloor, sharedFloor, unpublishedSiblings, unpublishedWorkspaceVersions, untestedFloors } from "./src/checks.mjs";
+import { findPublishablePackages, installedSiblingManifests, pnpmLockedPackages, resolveInstalledVersion, siblingReferences } from "./src/ecosystem.mjs";
 import { consumersOf, discoverEcosystemPackages, latestVersion, packument, publishedManifest, publishedVersions } from "./src/registry.mjs";
 import { batchedWithDeps, detectBuildScript, detectPackageManager, pinOverrides } from "./src/package-manager.mjs";
 import { installFromTarball } from "./src/tarball.mjs";
@@ -405,6 +405,11 @@ async function commandImpact(root) {
  * A sibling whose declared ranges share no published version is skipped rather than
  * pinned, and reported — the workspace cannot be installed as declared, which is a
  * finding of its own and not something to resolve by picking a side.
+ *
+ * The same holds for the ranges INSTALLED packages declare (#27): the override binds them too,
+ * so the pin is the bottom of the intersection with theirs. They are read from `node_modules`,
+ * which exists in the floor leg (it installs before pinning) and not in `floor-matrix`, which
+ * plans from the checkout alone and so sees only the workspace's own ranges.
  */
 async function lowestFloors(root) {
   const ranges = new Map();
@@ -419,15 +424,38 @@ async function lowestFloors(root) {
     if (!ranges.has(ref.dep)) ranges.set(ref.dep, []);
     ranges.get(ref.dep).push({ pkg: ref.pkg, range: ref.range });
   }
+  const dependents = new Map();
+  const installRoots = [root, ...findPublishablePackages(root).map((p) => p.dir)];
+  const locked = pnpmLockedPackages(root);
+  for (const manifest of installedSiblingManifests(installRoots, isSibling)) {
+    if (members.includes(manifest.name)) continue;
+    if (locked && !locked.has(`${manifest.name}@${manifest.version}`)) continue;
+    for (const ref of siblingReferences(manifest, isSibling)) {
+      if (!ranges.has(ref.dep)) continue;
+      if (!dependents.has(ref.dep)) dependents.set(ref.dep, []);
+      dependents.get(ref.dep).push({ pkg: `${manifest.name}@${manifest.version}`, range: ref.range });
+    }
+  }
   const floors = new Map();
   const irreconcilable = [];
   const untested = [];
   for (const [dep, declarations] of ranges) {
     const versions = await publishedVersions(dep);
-    const floor = sharedFloor(declarations.map((d) => d.range), versions);
+    const { floor, ownFloor, raisedBy, conflicts } = floorWithInstalledDependents({
+      declarations,
+      dependents: dependents.get(dep) ?? [],
+      publishedVersions: versions,
+    });
     if (floor) floors.set(dep, floor);
-    else if (declarations.filter((d) => d.range && !/^(workspace|file|link):/.test(d.range)).length > 1) {
+    else if (conflicts.length) {
+      const who = conflicts.map((c) => `${c.pkg} (${c.range})`).join(", ");
+      console.error(`  note: ${dep} floor ${ownFloor} is excluded by installed ${who}, and no published version satisfies them all — not pinned`);
+    } else if (declarations.filter((d) => d.range && !/^(workspace|file|link):/.test(d.range)).length > 1) {
       irreconcilable.push({ dep, declared: declarations.map((d) => d.range) });
+    }
+    if (raisedBy.length) {
+      const who = raisedBy.map((r) => `${r.pkg} (${r.range})`).join(", ");
+      console.error(`  note: ${dep} pinned at ${floor}, not the workspace floor ${ownFloor}, which installed ${who} exclude${raisedBy.length === 1 ? "s" : ""}`);
     }
     for (const gap of untestedFloors({ declarations, pinned: floor, publishedVersions: versions })) {
       untested.push({ dep, ...gap });

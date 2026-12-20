@@ -441,6 +441,38 @@ export function sharedFloor(ranges, publishedVersions) {
 }
 
 /**
+ * The floor the INSTALLED tree can take, not only the one this workspace's manifests declare.
+ *
+ * The override is global, so it also lands under every installed package that depends on the
+ * sibling. One of them may declare a higher floor than any workspace package does, and pinning
+ * below it builds a tree no installer would produce. Measured on getloopscale/loopzero at
+ * `af8993d58` (shared-workflows#27): `packages/host` declares `loopzero-gateway >=0.2.0 <1.0.0`,
+ * the installed `loopzero-gateway-agent@0.6.0` declares `>=0.7.0 <1.0.0`, the leg pinned 0.2.0,
+ * and the suite failed with `does not provide an export named 'cardSpecProblems'`.
+ *
+ * `declarations` are the workspace's own ranges, `dependents` the ranges installed packages
+ * declare (`pkg` is `name@version`). The floor is the bottom of the intersection of both.
+ * `raisedBy` names the dependents that pushed it above `ownFloor`, so the log can say why the
+ * leg did not install the workspace's own floor. When the dependents leave no common published
+ * version, `floor` is null and `conflicts` names every dependent whose range excludes `ownFloor`:
+ * a stale copy deep in the tree is a finding to read, not something to resolve by picking a side.
+ */
+export function floorWithInstalledDependents({ declarations, dependents, publishedVersions }) {
+  const ownFloor = sharedFloor(declarations.map((d) => d.range), publishedVersions);
+  const relevant = dependents.filter((d) => d.range && !LOCAL_PROTOCOL.test(d.range));
+  if (!ownFloor) return { floor: null, ownFloor: null, raisedBy: [], conflicts: [] };
+  const floor = sharedFloor([...declarations, ...relevant].map((d) => d.range), publishedVersions);
+  if (!floor) {
+    const conflicts = relevant.filter((d) => !semver.satisfies(ownFloor, d.range));
+    return { floor: null, ownFloor, raisedBy: [], conflicts };
+  }
+  const raisedBy = semver.gt(floor, ownFloor)
+    ? relevant.filter((d) => !semver.satisfies(ownFloor, d.range))
+    : [];
+  return { floor, ownFloor, raisedBy, conflicts: [] };
+}
+
+/**
  * The declared floors the intersection floor does NOT exercise.
  *
  * `sharedFloor` pins one version every range admits, which is the only value a single global
