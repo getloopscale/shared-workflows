@@ -11,6 +11,7 @@ import {
   unpublishedWorkspaceVersions,
   pinnableSiblings,
   sharedFloor,
+  floorWithInstalledDependents,
   peerInstallSpecs,
   unpublishedSiblings,
   untestedFloors,
@@ -380,6 +381,57 @@ describe("sharedFloor — the floor a workspace can actually install", () => {
     // is not the place to pick a winner. Returning null lets the caller report it as
     // what it is instead of silently testing one side.
     expect(sharedFloor(["^0.1.0", "^0.2.0"], published)).toBeNull();
+  });
+});
+
+describe("floorWithInstalledDependents — the floor the installed tree can actually take", () => {
+  // Recorded from getloopscale/loopzero at af8993d58 (shared-workflows#27): `packages/host` declares
+  // the peer `loopzero-gateway >=0.2.0 <1.0.0`, and the installed `loopzero-gateway-agent@0.6.0`
+  // declares `loopzero-gateway >=0.7.0 <1.0.0`.
+  const published = ["0.2.0", "0.3.0", "0.6.0", "0.7.0", "0.8.1"];
+  const declarations = [{ pkg: "loopzero-host", range: ">=0.2.0 <1.0.0" }];
+
+  it("test_raises_the_pin_to_the_higher_floor_an_installed_dependent_declares", () => {
+    const result = floorWithInstalledDependents({
+      declarations,
+      dependents: [{ pkg: "loopzero-gateway-agent@0.6.0", range: ">=0.7.0 <1.0.0" }],
+      publishedVersions: published,
+    });
+    expect(result.floor).toBe("0.7.0");
+    expect(result.ownFloor).toBe("0.2.0");
+    expect(result.raisedBy).toEqual([{ pkg: "loopzero-gateway-agent@0.6.0", range: ">=0.7.0 <1.0.0" }]);
+    expect(result.conflicts).toEqual([]);
+  });
+
+  it("test_keeps_the_own_floor_when_no_dependent_declares_a_higher_one", () => {
+    const result = floorWithInstalledDependents({
+      declarations,
+      dependents: [{ pkg: "loopzero-tui@1.0.0", range: "^0.2.0 || ^0.3.0" }],
+      publishedVersions: published,
+    });
+    expect(result).toEqual({ floor: "0.2.0", ownFloor: "0.2.0", raisedBy: [], conflicts: [] });
+  });
+
+  it("test_names_the_dependents_whose_range_shares_no_version_with_the_own_floor_range", () => {
+    // A stale copy deep in the tree must not silently drop the pin, nor be pinned under a range it
+    // excludes. No floor is returned and the conflicting dependent is named.
+    const result = floorWithInstalledDependents({
+      declarations,
+      dependents: [{ pkg: "loopzero-old@0.1.0", range: "^0.1.0" }],
+      publishedVersions: published,
+    });
+    expect(result.floor).toBeNull();
+    expect(result.ownFloor).toBe("0.2.0");
+    expect(result.conflicts).toEqual([{ pkg: "loopzero-old@0.1.0", range: "^0.1.0" }]);
+  });
+
+  it("test_ignores_dependent_ranges_that_use_a_local_protocol", () => {
+    const result = floorWithInstalledDependents({
+      declarations,
+      dependents: [{ pkg: "loopzero-linked@0.0.0", range: "workspace:*" }],
+      publishedVersions: published,
+    });
+    expect(result.floor).toBe("0.2.0");
   });
 });
 

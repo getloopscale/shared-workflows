@@ -1,8 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findPublishablePackages, resolveInstalledVersion, siblingReferences } from "../src/ecosystem.mjs";
+import { findPublishablePackages, installedSiblingManifests, pnpmLockedPackages, resolveInstalledVersion, siblingReferences } from "../src/ecosystem.mjs";
 import { isSibling } from "../src/checks.mjs";
 
 function scratchRepo() {
@@ -72,5 +72,80 @@ describe("resolveInstalledVersion", () => {
     const { root, write } = scratchRepo();
     const pkgDir = write("packages/studio", { name: "loopzero-studio" });
     expect(resolveInstalledVersion(pkgDir, "loopzero-sdk")).toBeNull();
+  });
+});
+
+describe("installedSiblingManifests", () => {
+  const found = (dirs) =>
+    installedSiblingManifests(dirs, isSibling)
+      .map((m) => `${m.name}@${m.version}`)
+      .sort();
+
+  it("test_reads_siblings_from_the_pnpm_virtual_store", () => {
+    // The layout pnpm 10 writes: every installed copy is a real directory under
+    // `.pnpm/<id>/node_modules/<name>`, and the top-level entries are symlinks into it.
+    const { root, write } = scratchRepo();
+    write("node_modules/.pnpm/loopzero-gateway-agent@0.6.0/node_modules/loopzero-gateway-agent", {
+      name: "loopzero-gateway-agent",
+      version: "0.6.0",
+      dependencies: { "loopzero-gateway": ">=0.7.0 <1.0.0" },
+    });
+    write("node_modules/.pnpm/react@19.0.0/node_modules/react", { name: "react", version: "19.0.0" });
+    symlinkSync(
+      join(root, "node_modules/.pnpm/loopzero-gateway-agent@0.6.0/node_modules/loopzero-gateway-agent"),
+      join(root, "node_modules/loopzero-gateway-agent"),
+    );
+    expect(found([root])).toEqual(["loopzero-gateway-agent@0.6.0"]);
+  });
+
+  it("test_reads_siblings_nested_under_another_package_the_way_npm_installs_them", () => {
+    const { root, write } = scratchRepo();
+    write("node_modules/loopzero-host", { name: "loopzero-host", version: "0.3.0" });
+    write("node_modules/some-tool/node_modules/loopzero-gateway", { name: "loopzero-gateway", version: "0.7.0" });
+    write("node_modules/@scope/thing/node_modules/loopzero-sdk", { name: "loopzero-sdk", version: "4.60.0" });
+    expect(found([root])).toEqual(["loopzero-gateway@0.7.0", "loopzero-host@0.3.0", "loopzero-sdk@4.60.0"]);
+  });
+
+  it("test_skips_symlinked_workspace_members_whose_ranges_are_read_from_the_checkout", () => {
+    const { root, write } = scratchRepo();
+    const member = write("packages/host", { name: "loopzero-host", version: "0.3.0" });
+    mkdirSync(join(root, "node_modules"), { recursive: true });
+    symlinkSync(member, join(root, "node_modules/loopzero-host"));
+    expect(found([root])).toEqual([]);
+  });
+
+  it("test_returns_nothing_for_a_checkout_that_was_never_installed", () => {
+    const { root } = scratchRepo();
+    expect(found([root])).toEqual([]);
+  });
+});
+
+describe("pnpmLockedPackages", () => {
+  it("test_lists_the_name_and_version_of_every_package_the_lockfile_resolves", () => {
+    // Shape of pnpm 10's lockfile v9: `packages:` keys are `name@version`, `snapshots:` keys add
+    // the peer suffix in parentheses.
+    const { root } = scratchRepo();
+    writeFileSync(
+      join(root, "pnpm-lock.yaml"),
+      [
+        "lockfileVersion: '9.0'",
+        "packages:",
+        "  '@types/ws@8.18.1':",
+        "    resolution: {integrity: sha512-x}",
+        "  loopzero-acp@0.1.18:",
+        "    resolution: {integrity: sha512-y}",
+        "snapshots:",
+        "  loopzero-acp@0.1.18(loopzero-sdk@0.18.0(ws@8.23.1)):",
+        "    dependencies:",
+        "      ws: 8.23.1",
+        "",
+      ].join("\n"),
+    );
+    expect([...pnpmLockedPackages(root)].sort()).toEqual(["@types/ws@8.18.1", "loopzero-acp@0.1.18"]);
+  });
+
+  it("test_returns_null_when_the_repository_does_not_use_pnpm", () => {
+    const { root } = scratchRepo();
+    expect(pnpmLockedPackages(root)).toBeNull();
   });
 });
