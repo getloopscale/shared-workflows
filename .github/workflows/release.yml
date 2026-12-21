@@ -1,4 +1,4 @@
-# Publishes loopzero-dep-check on a `dep-check-v*` tag and stages loopzero-release-channel on a
+# Publishes loopzero-dep-check on a `dep-check-v*` tag and loopzero-release-channel on a
 # `release-channel-v*` tag.
 #
 # Trusted publishing: npm mints a short-lived credential from this workflow's OIDC token, so
@@ -247,7 +247,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # loopzero-release-channel has no consumer pin and no moving tag: callers run it from the
-  # `actions/release-channel` source at whatever ref they use. So its release is a gate and a stage.
+  # `actions/release-channel` source at whatever ref they use. So its release is a gate and a publish.
   verify-release-channel:
     name: verify release-channel
     if: startsWith(github.ref, 'refs/tags/release-channel-v') || (github.event_name == 'workflow_dispatch' && inputs.package == 'release-channel')
@@ -270,7 +270,7 @@ jobs:
         working-directory: packages/release-channel
         run: npm test
 
-      - name: The tag must match the version being staged
+      - name: The tag must match the version being published
         if: startsWith(github.ref, 'refs/tags/')
         working-directory: packages/release-channel
         env:
@@ -285,11 +285,11 @@ jobs:
             exit 1
           fi
 
-  # A STAGE, not a publish, as in stage-release.yml: the version waits on npm until a maintainer
-  # runs `npm stage approve` with a second factor. The trusted publisher for this package allows
-  # stage publishing only, so this job cannot make a version installable by itself.
-  stage-release-channel:
-    name: stage release-channel on npm
+  # Publishes directly, like the dep-check job, with no stored token and no approval step. The
+  # trusted publisher is bound to the `npm` environment, whose deployment policy admits only
+  # `main` and the `dep-check-v*` and `release-channel-v*` tags.
+  publish-release-channel:
+    name: publish release-channel to npm
     needs: verify-release-channel
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -308,8 +308,9 @@ jobs:
         with:
           node-version: '22.19'
 
-      # `npm stage` arrived in npm 11.15. The local copies of the actions are used so a release
-      # of this repository does not depend on where `v1` points.
+      # stage-publish checks for `npm stage` even in publish mode, and that arrived in npm 11.15.
+      # The local copies of the actions are used so a release of this repository does not depend
+      # on where `v1` points.
       - uses: ./actions/npm-oidc # zizmor: ignore[self-repository]
         with:
           version: '11.21.3'
@@ -320,10 +321,11 @@ jobs:
         uses: ./actions/stage-publish # zizmor: ignore[self-repository]
         with:
           working-directory: packages/release-channel
+          mode: publish
 
-      - name: Stage skipped (dry run)
+      - name: Publish skipped (dry run)
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         working-directory: packages/release-channel
         run: |
           npm pack --dry-run
-          echo "Every gate passed. Re-run with dry_run=false, or push a release-channel-v<version> tag, to stage."
+          echo "Every gate passed. Re-run with dry_run=false, or push a release-channel-v<version> tag, to publish."
